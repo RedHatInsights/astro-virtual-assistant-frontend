@@ -122,6 +122,46 @@ it('renders application and independent registry cards from a chunk, updating on
   jest.restoreAllMocks();
 });
 
+it('uses the default registry for live, debug, and restored replies without an override', async () => {
+  jest.spyOn(debug, 'isMASDebugEnabled').mockReturnValue(true);
+  const original = chunk.additionalAttributes.widgets[0];
+  const widget = { ...original, envelope: { ...original.envelope, widget: 'multiple-choice', input: { choices: ['one'] } } };
+  const reply = { ...chunk, additionalAttributes: { widgets: [widget] } };
+  const client = {
+    getConversationHistory: jest.fn(async () => [
+      { message_id: 'history', input: 'Question', answer: 'Restored answer', date: new Date(), additionalAttributes: { widgets: [widget] } },
+    ]),
+    sendMessage: jest.fn(async () => reply),
+  };
+  const manager = createClientStateManager(client as unknown as Parameters<typeof createClientStateManager>[0]);
+  await manager.setActiveConversationId(chunk.conversationId);
+  const Registry = jest.fn(({ payload }: { payload: typeof widget.envelope }) => <span>{payload.widget}</span>);
+  (getModule as jest.Mock).mockResolvedValue(Registry);
+  render(
+    <AIStateProvider stateManager={manager}>
+      <UniversalMessages
+        avatar=""
+        setIsBannerOpen={() => undefined}
+        isBannerOpen={false}
+        scrollToBottomRef={React.createRef()}
+        isMas
+        MessageEntryComponent={MASMessageEntry}
+      />
+    </AIStateProvider>
+  );
+  expect(await screen.findByText('Restored answer')).toBeInTheDocument();
+  await waitFor(() => expect(screen.getAllByText('multiple-choice')).toHaveLength(1));
+  await act(async () => {
+    await manager.sendMessage('Live question', { stream: true });
+  });
+  await waitFor(() => expect(screen.getAllByText('multiple-choice')).toHaveLength(2));
+  act(() => window.dispatchEvent(new CustomEvent(MAS_DEBUG_MESSAGE_EVENT, { detail: reply })));
+  await waitFor(() => expect(screen.getAllByText('multiple-choice')).toHaveLength(3));
+  expect(getModule).toHaveBeenCalledWith('masWidgetRegistry', './DefaultWidgetRenderer', 'DefaultWidgetRenderer');
+  expect(Registry.mock.calls.every(([props]) => props.payload === widget.envelope)).toBe(true);
+  jest.restoreAllMocks();
+});
+
 it('renders the same captured chunk live and in debug, replaying and updating one local reply', async () => {
   jest.spyOn(debug, 'isMASDebugEnabled').mockReturnValue(true);
   const log = jest.spyOn(console, 'info').mockImplementation(() => undefined);

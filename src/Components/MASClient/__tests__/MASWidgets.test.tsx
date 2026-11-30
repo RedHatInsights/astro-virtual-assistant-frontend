@@ -149,7 +149,6 @@ it.each([false, true])('renders an absent contract read-only with debug=%s', asy
 
 it.each([
   'https://evil/Widget',
-  'evil',
   'app./Widget',
   'app.Widget.extra',
   '../Widget',
@@ -188,6 +187,7 @@ it('reports missing exports and registry failures', async () => {
   mockGetModule.mockRejectedValue(new Error('scope absent'));
   rerender(<MASWidgets widgets={[{ ...packet, key: 'two' }]} />);
   expect(await screen.findByRole('alert')).toHaveTextContent('Unable to load widget');
+  expect(mockGetModule.mock.calls.every(([scope]) => scope === 'frontendStarterApp')).toBe(true);
 });
 
 it('does not mistake namespace load failures for an absent contract', async () => {
@@ -303,10 +303,22 @@ it('loads a bare ID only from the host-configured registry and passes the unchan
   expect(await screen.findByText('Registry card')).toBeInTheDocument();
   expect(mockGetModule).toHaveBeenCalledWith('trustedRegistry', './DefaultWidgetRenderer', 'DefaultWidgetRenderer');
   expect(Registry.mock.calls[0][0]).toEqual({ payload: card.envelope });
+  expect(Registry.mock.calls[0][0].payload).toBe(card.envelope);
   expect(mockGetNamespace).not.toHaveBeenCalled();
 });
 
-it.each([undefined, 'https://evil', 'bad.scope'])('rejects missing or invalid host registry scope %s', async (scope) => {
+it('uses the default registry for a non-debug bare widget without a provider', async () => {
+  const Registry = jest.fn<React.ReactElement, [{ payload: unknown }]>(() => <span>Multiple choice</span>);
+  mockGetModule.mockResolvedValue(Registry);
+  const card = { ...packet, envelope: { ...packet.envelope, widget: 'multiple-choice', input: { options: ['one', 'two'] } } };
+  render(<MASWidgets widgets={[card]} />);
+  expect(await screen.findByText('Multiple choice')).toBeInTheDocument();
+  expect(mockGetModule).toHaveBeenCalledWith('masWidgetRegistry', './DefaultWidgetRenderer', 'DefaultWidgetRenderer');
+  expect(Registry.mock.calls[0][0].payload).toBe(card.envelope);
+  expect(mockGetNamespace).not.toHaveBeenCalled();
+});
+
+it.each(['', 'https://evil', 'bad.scope'])('rejects invalid host registry scope %s', async (scope) => {
   const card = { ...packet, envelope: { ...packet.envelope, widget: 'status' } };
   render(
     <WidgetRegistryContext.Provider value={scope}>

@@ -96,9 +96,10 @@ function MASWidgetLoader({ widget, sessionId, source }: { widget: StoredWidgetIn
     setError(undefined);
     const load = async () => {
       if (/^[A-Za-z_$][\w$-]*$/.test(envelope.widget)) {
-        if (!registryScope || !/^[A-Za-z_$][\w$-]*$/.test(registryScope)) throw new Error('Registry scope not configured');
+        const scope = registryScope ?? 'masWidgetRegistry';
+        if (!/^[A-Za-z_$][\w$-]*$/.test(scope)) throw new Error('Invalid registry scope');
         const component = await getModule<React.ComponentType<{ payload: StoredWidgetInstance['envelope'] }> | undefined>(
-          registryScope,
+          scope,
           './DefaultWidgetRenderer',
           'DefaultWidgetRenderer'
         );
