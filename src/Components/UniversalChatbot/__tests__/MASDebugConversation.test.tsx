@@ -10,6 +10,7 @@ import * as debug from '../../MASClient/MASDebug';
 import { MAS_DEBUG_MESSAGE_EVENT } from '../../MASClient/MASDebug';
 import { WidgetMeta } from '../../MASClient/types';
 import { chunk } from '../../MASClient/testFixtures/chunkFixture';
+import { WidgetRegistryContext } from '../../MASClient/WidgetRegistryContext';
 
 jest.unmock('@redhat-cloud-services/ai-react-state');
 jest.unmock('@redhat-cloud-services/ai-client-state');
@@ -35,6 +36,91 @@ jest.mock('@patternfly/chatbot', () => ({
     </div>
   ),
 }));
+
+it('renders application and independent registry cards from a chunk, updating one without remounting', async () => {
+  jest.spyOn(debug, 'isMASDebugEnabled').mockReturnValue(true);
+  const client = { getConversationHistory: jest.fn(async () => []), sendMessage: jest.fn() };
+  const manager = createClientStateManager(client as unknown as Parameters<typeof createClientStateManager>[0]);
+  await manager.setActiveConversationId(chunk.conversationId);
+  const helloProps: unknown[] = [];
+  const payloads: unknown[] = [];
+  const Hello = (props: { input: { text: string; runId: string }; meta: WidgetMeta }) => {
+    helloProps.push(props);
+    return (
+      <span>
+        {props.input.text} {props.input.runId}
+      </span>
+    );
+  };
+  const Registry = ({ payload }: { payload: { widget: string; widgetId: string; input: { text: string } } }) => {
+    payloads.push(payload);
+    return (
+      <div data-testid={payload.widgetId}>
+        {payload.widget}: {payload.input.text}
+      </div>
+    );
+  };
+  (getModule as jest.Mock).mockImplementation(async (scope: string, module: string, name: string) => {
+    if (scope === 'registry' && module === './DefaultWidgetRenderer' && name === 'DefaultWidgetRenderer') return Registry;
+    if (scope === 'frontendStarterApp' && module === './HelloWorld' && name === 'default') return Hello;
+    throw new Error('unexpected module');
+  });
+  (getScalprum as jest.Mock).mockReturnValueOnce({ pluginStore: { getExposedModule: async () => ({ default: Hello }) } });
+  render(
+    <WidgetRegistryContext.Provider value="registry">
+      <AIStateProvider stateManager={manager}>
+        <UniversalMessages
+          avatar=""
+          setIsBannerOpen={() => undefined}
+          isBannerOpen={false}
+          scrollToBottomRef={React.createRef()}
+          isMas
+          MessageEntryComponent={MASMessageEntry}
+        />
+      </AIStateProvider>
+    </WidgetRegistryContext.Provider>
+  );
+  const hello = chunk.additionalAttributes.widgets[0];
+  const card = (id: string, text: string) => ({
+    ...hello,
+    key: `exec-7::inv-2::${id}`,
+    widgetId: id,
+    envelope: { ...hello.envelope, widget: 'status', widgetId: id, input: { text }, extra: 'unchanged' },
+  });
+  const first = card('status-1', 'First');
+  const second = card('status-2', 'Second');
+  const snapshot = { ...chunk, additionalAttributes: { ...chunk.additionalAttributes, widgets: [hello, first, second] } };
+  const dispatch = (detail: unknown) => act(() => window.dispatchEvent(new CustomEvent(MAS_DEBUG_MESSAGE_EVENT, { detail })));
+  dispatch(snapshot);
+  expect(await screen.findByText('Hello from MAS FooBar')).toBeInTheDocument();
+  const firstNode = await screen.findByTestId('status-1');
+  const secondNode = await screen.findByTestId('status-2');
+  expect(firstNode).toHaveTextContent('status: First');
+  expect(secondNode).toHaveTextContent('status: Second');
+  expect(helloProps[0]).toEqual({
+    input: hello.envelope.input,
+    meta: {
+      widget: hello.envelope.widget,
+      schemaVersion: '1.0',
+      instanceId: hello.key,
+      turnId: hello.executionId,
+      sessionId: chunk.conversationId,
+      source: 'debug',
+    },
+  });
+  expect(payloads).toContainEqual(first.envelope);
+  expect(payloads).toContainEqual(second.envelope);
+  dispatch(snapshot);
+  const updated = { ...first, revision: 2, envelope: { ...first.envelope, revision: 2, input: { text: 'Updated' } } };
+  dispatch({ ...snapshot, additionalAttributes: { ...snapshot.additionalAttributes, widgets: [hello, updated, second] } });
+  expect(screen.getByTestId('status-1')).toBe(firstNode);
+  expect(firstNode).toHaveTextContent('status: Updated');
+  expect(screen.getByTestId('status-2')).toBe(secondNode);
+  expect(secondNode).toHaveTextContent('status: Second');
+  expect(client.sendMessage).not.toHaveBeenCalled();
+  expect(manager.getActiveConversationMessages()).toEqual([]);
+  jest.restoreAllMocks();
+});
 
 it('renders the same captured chunk live and in debug, replaying and updating one local reply', async () => {
   jest.spyOn(debug, 'isMASDebugEnabled').mockReturnValue(true);

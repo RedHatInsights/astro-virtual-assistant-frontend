@@ -4,6 +4,7 @@ import '@testing-library/jest-dom';
 import { getModule, getScalprum } from '@scalprum/core';
 import * as debug from '../MASDebug';
 import { MASWidgets } from '../MASWidgets';
+import { WidgetRegistryContext } from '../WidgetRegistryContext';
 
 jest.mock('@scalprum/core', () => ({ getModule: jest.fn(), getScalprum: jest.fn() }));
 
@@ -271,6 +272,61 @@ it('isolates widget render failures', async () => {
   expect(await screen.findByRole('alert')).toHaveTextContent('Unable to render widget');
   expect(screen.getByText('Answer remains')).toBeInTheDocument();
   log.mockRestore();
+});
+
+it('recovers a failed render on a newer revision without retrying the same revision', async () => {
+  jest.spyOn(console, 'error').mockImplementation(() => undefined);
+  const Widget = ({ input }: { input: Record<string, unknown> }) => {
+    if (input.bad) throw new Error('bad input');
+    return <span>Recovered</span>;
+  };
+  mockGetModule.mockResolvedValue(Widget);
+  mockGetNamespace.mockResolvedValue({});
+  const bad = { ...packet, envelope: { ...packet.envelope, input: { bad: true } } };
+  const { rerender } = render(<MASWidgets widgets={[bad]} />);
+  expect(await screen.findByRole('alert')).toHaveTextContent('Unable to render widget');
+  rerender(<MASWidgets widgets={[{ ...packet }]} />);
+  expect(screen.getByRole('alert')).toBeInTheDocument();
+  rerender(<MASWidgets widgets={[{ ...packet, revision: 2 }]} />);
+  expect(await screen.findByText('Recovered')).toBeInTheDocument();
+});
+
+it('loads a bare ID only from the host-configured registry and passes the unchanged envelope', async () => {
+  const Registry = jest.fn<React.ReactElement, [{ payload: unknown }]>(() => <span>Registry card</span>);
+  mockGetModule.mockResolvedValue(Registry);
+  const card = { ...packet, scope: 'untrusted', envelope: { ...packet.envelope, widget: 'status', extra: { value: 1 } } };
+  render(
+    <WidgetRegistryContext.Provider value="trustedRegistry">
+      <MASWidgets widgets={[card]} source="debug" />
+    </WidgetRegistryContext.Provider>
+  );
+  expect(await screen.findByText('Registry card')).toBeInTheDocument();
+  expect(mockGetModule).toHaveBeenCalledWith('trustedRegistry', './DefaultWidgetRenderer', 'DefaultWidgetRenderer');
+  expect(Registry.mock.calls[0][0]).toEqual({ payload: card.envelope });
+  expect(mockGetNamespace).not.toHaveBeenCalled();
+});
+
+it.each([undefined, 'https://evil', 'bad.scope'])('rejects missing or invalid host registry scope %s', async (scope) => {
+  const card = { ...packet, envelope: { ...packet.envelope, widget: 'status' } };
+  render(
+    <WidgetRegistryContext.Provider value={scope}>
+      <MASWidgets widgets={[card]} />
+    </WidgetRegistryContext.Provider>
+  );
+  expect(await screen.findByRole('alert')).toHaveTextContent('Unable to load widget');
+  expect(mockGetModule).not.toHaveBeenCalled();
+});
+
+it.each([undefined, new Error('registry unavailable')])('shows an inline error for a missing or failed registry renderer', async (failure) => {
+  if (failure instanceof Error) mockGetModule.mockRejectedValue(failure);
+  else mockGetModule.mockResolvedValue(undefined);
+  const card = { ...packet, envelope: { ...packet.envelope, widget: 'status' } };
+  render(
+    <WidgetRegistryContext.Provider value="registry">
+      <MASWidgets widgets={[card]} />
+    </WidgetRegistryContext.Provider>
+  );
+  expect(await screen.findByRole('alert')).toHaveTextContent('Unable to load widget');
 });
 
 it('passes one callback for both actions only in debug mode and captures each render origin', async () => {
