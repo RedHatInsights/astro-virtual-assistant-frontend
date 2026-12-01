@@ -156,6 +156,9 @@ function UniversalChatbot({ setOpen, currentModel, setCurrentModel, managers, di
           <ChatbotConversationHistoryNav
             displayMode={effectiveDisplayMode}
             isLoading={isInitializing}
+            // PF defaults embedded to an inline drawer that squeezes the chat. Overlay it
+            // (as standalone does) so history slides over the chat in the narrow Help panel.
+            isInline={effectiveDisplayMode === ChatbotDisplayMode.fullscreen}
             isDrawerOpen={conversationsDrawerOpened}
             onDrawerToggle={() => setConversationsDrawerOpened((prev) => !prev)}
             setIsDrawerOpen={setConversationsDrawerOpened}
