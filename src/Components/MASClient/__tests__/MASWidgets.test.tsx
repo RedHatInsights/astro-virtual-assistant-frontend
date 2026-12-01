@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { getModule, getScalprum } from '@scalprum/core';
 import * as debug from '../MASDebug';
@@ -221,26 +221,23 @@ it('accepts an asynchronous matching contract', async () => {
   ));
   mockGetModule.mockResolvedValue(Widget);
   mockGetNamespace.mockResolvedValue({ getContract: async () => contract });
-  jest.spyOn(debug, 'isMASDebugEnabled').mockReturnValue(true);
-  render(<MASWidgets widgets={[packet]} source="debug" />);
+  render(<MASWidgets widgets={[packet]} />);
   expect(await screen.findByText('Interactive widget')).toBeInTheDocument();
   expect(Widget.mock.calls[0][0]).toEqual({
     input: packet.envelope.input,
-    meta: { ...identity, turnId: 'turn', instanceId: 'hello-1', source: 'debug' },
-    onOutput: expect.any(Function),
+    meta: { ...identity, turnId: 'turn', instanceId: 'hello-1' },
   });
 });
 
-it.each([undefined, null])('omits debug output when outputSchema is %s', async (outputSchema) => {
-  jest.spyOn(debug, 'isMASDebugEnabled').mockReturnValue(true);
+it.each([undefined, null])('omits output when outputSchema is %s', async (outputSchema) => {
   const Widget = jest.fn<React.ReactElement, [{ input: unknown; meta: unknown }]>(() => <span>No output</span>);
   mockGetModule.mockResolvedValue(Widget);
   mockGetNamespace.mockResolvedValue({ getContract: () => ({ ...identity, outputSchema }) });
-  render(<MASWidgets widgets={[packet]} source="debug" />);
+  render(<MASWidgets widgets={[packet]} />);
   expect(await screen.findByText('No output')).toBeInTheDocument();
   expect(Widget.mock.calls[0][0]).toEqual({
     input: packet.envelope.input,
-    meta: { ...identity, turnId: 'turn', instanceId: 'hello-1', source: 'debug' },
+    meta: { ...identity, turnId: 'turn', instanceId: 'hello-1' },
   });
 });
 
@@ -297,7 +294,7 @@ it('loads a bare ID only from the host-configured registry and passes the unchan
   const card = { ...packet, scope: 'untrusted', envelope: { ...packet.envelope, widget: 'status', extra: { value: 1 } } };
   render(
     <WidgetRegistryContext.Provider value="trustedRegistry">
-      <MASWidgets widgets={[card]} source="debug" />
+      <MASWidgets widgets={[card]} />
     </WidgetRegistryContext.Provider>
   );
   expect(await screen.findByText('Registry card')).toBeInTheDocument();
@@ -339,82 +336,6 @@ it.each([undefined, new Error('registry unavailable')])('shows an inline error f
     </WidgetRegistryContext.Provider>
   );
   expect(await screen.findByRole('alert')).toHaveTextContent('Unable to load widget');
-});
-
-it('passes one callback for both actions only in debug mode and captures each render origin', async () => {
-  let originalCallback: ((event: unknown) => void) | undefined;
-  const metas: unknown[] = [];
-  const Widget = ({ onOutput, meta }: { onOutput?: (event: unknown) => void; meta: unknown }) => {
-    metas.push(meta);
-    if (onOutput && !originalCallback) originalCallback = onOutput;
-    return (
-      <>
-        <button onClick={() => onOutput?.({ type: 'approve' })}>{onOutput ? 'Approve' : 'Output absent'}</button>
-        <button onClick={() => onOutput?.({ type: 'reject' })}>Reject</button>
-      </>
-    );
-  };
-  const log = jest.spyOn(console, 'info').mockImplementation(() => undefined);
-  mockGetModule.mockImplementation(async (_scope, _module, name) => (name === 'getContract' ? () => contract : Widget));
-  const { unmount } = render(<MASWidgets widgets={[packet]} />);
-  fireEvent.click(await screen.findByText('Output absent'));
-  expect(log).not.toHaveBeenCalled();
-  unmount();
-  jest.spyOn(debug, 'isMASDebugEnabled').mockReturnValue(true);
-  const spoofed = {
-    ...packet,
-    executionId: 'turn-one',
-    envelope: {
-      ...packet.envelope,
-      input: { sessionId: 'spoof', turnId: 'spoof', instanceId: 'spoof', source: 'live', meta: 'spoof', onOutput: 'spoof' },
-    },
-  };
-  const { rerender } = render(<MASWidgets widgets={[spoofed]} sessionId="session-one" source="debug" />);
-  fireEvent.click(await screen.findByText('Approve'));
-  fireEvent.click(screen.getByText('Reject'));
-  rerender(<MASWidgets widgets={[{ ...spoofed, executionId: 'turn-two' }]} sessionId="session-two" source="debug" />);
-  originalCallback?.({ type: 'approve' });
-  fireEvent.click(screen.getByText('Reject'));
-  const calls = log.mock.calls.map(([, payload]) => payload);
-  expect(log.mock.calls.map(([message]) => message)).toEqual(Array(4).fill('[Astro → MAS client] Would send widget action'));
-  expect(calls).toEqual([
-    {
-      ...identity,
-      sessionId: 'session-one',
-      turnId: 'turn-one',
-      instanceId: packet.key,
-      actionId: expect.any(String),
-      output: { type: 'approve' },
-    },
-    {
-      ...identity,
-      sessionId: 'session-one',
-      turnId: 'turn-one',
-      instanceId: packet.key,
-      actionId: expect.any(String),
-      output: { type: 'reject' },
-    },
-    {
-      ...identity,
-      sessionId: 'session-one',
-      turnId: 'turn-one',
-      instanceId: packet.key,
-      actionId: expect.any(String),
-      output: { type: 'approve' },
-    },
-    {
-      ...identity,
-      sessionId: 'session-two',
-      turnId: 'turn-two',
-      instanceId: packet.key,
-      actionId: expect.any(String),
-      output: { type: 'reject' },
-    },
-  ]);
-  expect(new Set(calls.map(({ actionId }) => actionId)).size).toBe(4);
-  expect(metas).toContainEqual({ ...identity, sessionId: 'session-one', turnId: 'turn-one', instanceId: 'hello-1', source: 'debug' });
-  expect(metas).toContainEqual({ ...identity, sessionId: 'session-two', turnId: 'turn-two', instanceId: 'hello-1', source: 'debug' });
-  expect(metas.every((meta) => !Object.prototype.hasOwnProperty.call(meta, 'actionId'))).toBe(true);
 });
 
 it('deduplicates replays within each turn but permits the same instance in a different turn', async () => {

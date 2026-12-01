@@ -27,7 +27,6 @@ export interface MASWidgetContract {
 interface WidgetProps {
   input: Record<string, unknown>;
   meta: WidgetMeta;
-  onOutput?: (event: unknown) => void;
 }
 
 type WidgetLoadError = { kind: 'load' } | { kind: 'mismatch'; field: 'widget' | 'schemaVersion'; requested: string; returned: string };
@@ -81,11 +80,11 @@ class WidgetErrorBoundary extends React.Component<React.PropsWithChildren<{ revi
   }
 }
 
-function MASWidgetLoader({ widget, sessionId, source }: { widget: StoredWidgetInstance; sessionId?: string; source?: WidgetMeta['source'] }) {
+function MASWidgetLoader({ widget, sessionId }: { widget: StoredWidgetInstance; sessionId?: string }) {
   const { envelope, key: instanceId, executionId: turnId } = widget;
   const registryScope = useContext(WidgetRegistryContext);
   const [loadedWidget, setLoadedWidget] = useState<
-    | { kind: 'application'; component: React.ComponentType<WidgetProps>; interactive: boolean }
+    | { kind: 'application'; component: React.ComponentType<WidgetProps> }
     | { kind: 'registry'; component: React.ComponentType<{ payload: StoredWidgetInstance['envelope'] }> }
   >();
   const [error, setError] = useState<WidgetLoadError>();
@@ -115,7 +114,6 @@ function MASWidgetLoader({ widget, sessionId, source }: { widget: StoredWidgetIn
       if (!component) throw new Error('Missing widget component');
       const namespace: unknown = await getScalprum().pluginStore.getExposedModule(target.scope, target.module);
       if (!isRecord(namespace)) throw new Error('Invalid widget module');
-      let interactive = false;
       if (Object.prototype.hasOwnProperty.call(namespace, 'getContract')) {
         const getContract: unknown = namespace.getContract;
         if (typeof getContract !== 'function') throw new Error('Invalid widget contract');
@@ -130,9 +128,8 @@ function MASWidgetLoader({ widget, sessionId, source }: { widget: StoredWidgetIn
           if (mounted) setError({ kind: 'mismatch', field: 'schemaVersion', requested: envelope.schemaVersion, returned: contract.schemaVersion });
           return;
         }
-        interactive = contract.outputSchema !== undefined && contract.outputSchema !== null;
       }
-      if (mounted) setLoadedWidget({ kind: 'application', component, interactive });
+      if (mounted) setLoadedWidget({ kind: 'application', component });
     };
     load().catch(() => {
       if (mounted) setError({ kind: 'load' });
@@ -163,25 +160,11 @@ function MASWidgetLoader({ widget, sessionId, source }: { widget: StoredWidgetIn
     instanceId,
     ...(sessionId !== undefined && { sessionId }),
     ...(turnId !== undefined && { turnId }),
-    ...(source !== undefined && { source }),
   };
-  const onOutput =
-    loadedWidget.interactive && source === 'debug' && isMASDebugEnabled()
-      ? (output: unknown) =>
-          console.info('[Astro → MAS client] Would send widget action', {
-            sessionId,
-            turnId,
-            instanceId,
-            widget: envelope.widget,
-            schemaVersion: envelope.schemaVersion,
-            actionId: crypto.randomUUID(),
-            output,
-          })
-      : undefined;
-  return React.createElement(loadedWidget.component, { input: envelope.input, meta, ...(onOutput && { onOutput }) });
+  return React.createElement(loadedWidget.component, { input: envelope.input, meta });
 }
 
-export function MASWidgets({ widgets, sessionId, source }: { widgets: unknown; sessionId?: string; source?: WidgetMeta['source'] }) {
+export function MASWidgets({ widgets, sessionId }: { widgets: unknown; sessionId?: string }) {
   if (!Array.isArray(widgets)) return null;
   const seen = new Set<string>();
   return (
@@ -197,7 +180,7 @@ export function MASWidgets({ widgets, sessionId, source }: { widgets: unknown; s
         seen.add(widget.key);
         return (
           <WidgetErrorBoundary key={`${widget.key}-${widget.envelope.widget}-${widget.envelope.schemaVersion}`} revision={widget.revision}>
-            <MASWidgetLoader widget={widget} sessionId={sessionId} source={source} />
+            <MASWidgetLoader widget={widget} sessionId={sessionId} />
           </WidgetErrorBoundary>
         );
       })}

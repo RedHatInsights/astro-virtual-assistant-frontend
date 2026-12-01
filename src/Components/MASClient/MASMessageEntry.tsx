@@ -12,13 +12,11 @@ function MASMessageEntry({
   avatar,
   isCompact,
   conversationId,
-  source,
 }: {
   message: MessageType<MASAdditionalAttributes & { widgets?: unknown }>;
   avatar: string;
   isCompact?: boolean;
   conversationId?: string;
-  source?: 'debug';
 }) {
   const messageDate = message.date ? `${message.date.toLocaleDateString()} ${message.date.toLocaleTimeString()}` : '';
   const activeAgents = message.additionalAttributes?.activeAgents ?? [];
@@ -36,7 +34,7 @@ function MASMessageEntry({
         extraContent={
           message.role === 'bot'
             ? {
-                afterMainContent: <MASWidgets widgets={message.additionalAttributes?.widgets} sessionId={conversationId} source={source} />,
+                afterMainContent: <MASWidgets widgets={message.additionalAttributes?.widgets} sessionId={conversationId} />,
               }
             : undefined
         }
