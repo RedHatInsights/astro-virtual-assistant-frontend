@@ -6,6 +6,7 @@ import { useFlag } from '@unleash/proxy-client-react';
 
 import { Models, StateManagerConfiguration, UseManagerHook } from './types';
 import { MAS_ENABLED_FLAG } from './flags';
+import { createMasFetch } from './masAuthFetch';
 import MASFooter from '../Components/MASClient/MASFooter';
 import MASMessageEntry from '../Components/MASClient/MASMessageEntry';
 
@@ -57,19 +58,10 @@ function useMasClient(): UseManagerHook {
     const client = new MASClient({
       baseUrl,
       blueprintId: MAS_BLUEPRINT_ID,
-      fetchFunction: async (input, options) => {
-        const token = await chrome.auth.getToken();
-        if (!token) {
-          throw new Error('User is not authenticated');
-        }
-        return fetch(input, {
-          ...options,
-          headers: {
-            ...options?.headers,
-            Authorization: `Bearer ${token}`,
-          },
-        });
-      },
+      // Adds the bearer token and keeps the mid-session token refresh monitor
+      // in step with the session (starts after a successful submit or when a
+      // running conversation is reopened).
+      fetchFunction: createMasFetch({ baseUrl, chrome }),
     });
     const stateManager = createClientStateManager(client);
 
@@ -92,8 +84,8 @@ function useMasClient(): UseManagerHook {
             value: 'What can you help me with?',
           },
           {
-            title: 'Tell me about Multi-Agent System.',
-            value: 'Tell me about Multi-Agent System.',
+            title: 'What are my top CVEs?',
+            value: 'What are my top CVEs?',
           },
         ],
       },
