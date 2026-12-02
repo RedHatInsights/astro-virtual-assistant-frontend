@@ -51,7 +51,7 @@ export function useMasAuthenticated() {
 
 function useMasClient(): UseManagerHook {
   const { loading, isAuthenticated } = useMasAuthenticated();
-  const baseUrl = 'https://mash-001-stage.apps.ext-waf.spoke.preprod.us-east-1.aws.paas.redhat.com/api';
+  const baseUrl = 'https://mash-001-stage.apps.ext-waf.spoke.preprod.us-east-1.aws.paas.redhat.com';
   const chrome = useChrome();
 
   const manager = useMemo(() => {
