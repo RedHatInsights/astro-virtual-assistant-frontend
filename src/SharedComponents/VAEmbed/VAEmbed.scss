@@ -1,8 +1,10 @@
+// NOTE: fec's `sassPrefix` ('.virtualAssistant') already wraps every top-level selector, so
+// `.virtualAssistant .va-embed` compiles to `.virtualAssistant .virtualAssistant .va-embed`.
+// The Help panel mounts VAEmbed with a single `.virtualAssistant` wrapper, so this block does
+// not match there. Dropping the manual prefix makes it match, but the height/flex rules then
+// collapse the panel (see #407 and its revert #413). Fixing the selector and the sizing
+// together needs verification in the real Help panel.
 .virtualAssistant .va-embed {
-  .pf-chatbot__header {
-    display: none;
-  }
-
   // Fallback for any other prompt-suggestions instances
   .pf-chatbot__prompt-suggestions {
     flex-direction: column;

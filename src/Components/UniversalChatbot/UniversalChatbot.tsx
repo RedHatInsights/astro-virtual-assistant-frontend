@@ -58,6 +58,27 @@ function UniversalChatbot({ setOpen, currentModel, setCurrentModel, managers, di
 
   const manager = managers?.find((m) => m.model === currentModel);
 
+  const isHistoryCapable = !!manager?.historyManagement;
+  // ARH/MAS confirm through their footer modals; other managers rely on handleNewChat.
+  const hasFunctionalNewChatPath = currentModel === Models.ASK_RED_HAT || currentModel === Models.MAS || !!manager?.handleNewChat;
+  const newChatDisabledReason = !isHistoryCapable
+    ? 'New chat is not available for this assistant.'
+    : initLimitations?.reason === 'quota-breached'
+    ? 'Conversation limit reached. New chats are unavailable until the limit resets.'
+    : !hasFunctionalNewChatPath
+    ? 'New chat is not available for this assistant.'
+    : undefined;
+
+  const newChatHandler = () => {
+    if (newChatDisabledReason) {
+      return;
+    }
+    if (currentModel === Models.ASK_RED_HAT || currentModel === Models.MAS) {
+      setShowNewConversationWarning(true);
+    }
+    manager?.handleNewChat?.(setConversationsDrawerOpened);
+  };
+
   useEffect(() => {
     if (manager) {
       // notify any subscribed components that the manager has changed and they should re-render
@@ -79,6 +100,8 @@ function UniversalChatbot({ setOpen, currentModel, setCurrentModel, managers, di
         setOpen={setOpen}
         setDisplayMode={propDisplayMode ? undefined : setDisplayMode}
         displayMode={effectiveDisplayMode}
+        onNewChat={newChatHandler}
+        newChatDisabledReason={newChatDisabledReason}
         isCompact
       />
       <UniversalAssistantSelection />
@@ -106,9 +129,12 @@ function UniversalChatbot({ setOpen, currentModel, setCurrentModel, managers, di
         setShowNewConversationWarning={setShowNewConversationWarning}
         showNewConversationWarning={showNewConversationWarning}
         managers={managers}
+        displayMode={effectiveDisplayMode}
       >
         <div ref={rootElementRef} id="ai-chatbot" aria-label="AI Assistant Chatbot" className={chatbotClassName}>
-          <Chatbot displayMode={effectiveDisplayMode}>{drawerContent}</Chatbot>
+          <Chatbot displayMode={effectiveDisplayMode} isCompact>
+            {drawerContent}
+          </Chatbot>
         </div>
       </UniversalChatbotProvider>
     );
@@ -123,6 +149,7 @@ function UniversalChatbot({ setOpen, currentModel, setCurrentModel, managers, di
       setShowNewConversationWarning={setShowNewConversationWarning}
       showNewConversationWarning={showNewConversationWarning}
       managers={managers}
+      displayMode={effectiveDisplayMode}
     >
       <div ref={rootElementRef} id="ai-chatbot" aria-label="AI Assistant Chatbot" className={chatbotClassName}>
         <Chatbot displayMode={effectiveDisplayMode} isCompact>
@@ -134,20 +161,13 @@ function UniversalChatbot({ setOpen, currentModel, setCurrentModel, managers, di
             setIsDrawerOpen={setConversationsDrawerOpened}
             onSelectActiveItem={(_e, conversationId) => {
               setActiveConversation(`${conversationId}`);
-              if (effectiveDisplayMode === ChatbotDisplayMode.default) {
+              if (effectiveDisplayMode !== ChatbotDisplayMode.fullscreen) {
                 setConversationsDrawerOpened(false);
               }
             }}
-            // do not allow sending new chats if quota is breached
-            onNewChat={
-              initLimitations?.reason === 'quota-breached'
-                ? undefined
-                : () => {
-                    // TODO: figure out nice way to handle custom conversation creation flow
-                    (currentModel === Models.ASK_RED_HAT || currentModel === Models.MAS) && setShowNewConversationWarning(true);
-                    manager?.handleNewChat?.(setConversationsDrawerOpened);
-                  }
-            }
+            // Same handler as the header New Chat button; the guard handles blocked states.
+            onNewChat={newChatHandler}
+            newChatButtonProps={{ isAriaDisabled: !!newChatDisabledReason }}
             conversations={conversations.map((conversation) => ({
               id: conversation.id,
               text: conversation.title,
