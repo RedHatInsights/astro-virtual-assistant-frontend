@@ -5,12 +5,12 @@ import {
   ChatbotHeaderCloseButton,
   ChatbotHeaderMain,
   ChatbotHeaderMenu,
+  ChatbotHeaderNewChatButton,
   ChatbotHeaderTitle,
 } from '@patternfly/chatbot';
-import { Brand, Button, Icon, Title } from '@patternfly/react-core';
+import { Button, Icon, Title } from '@patternfly/react-core';
 import React, { useContext } from 'react';
 import { CompressAltIcon, ExpandAltIcon } from '@patternfly/react-icons';
-import ARH_ICON from '../../assets/Ask_Red_Hat_OFFICIAL-whitebackground.svg';
 import { UniversalChatbotContext } from './UniversalChatbotProvider';
 
 import './UniversalHeader.scss';
@@ -24,6 +24,8 @@ function UniversalHeader({
   displayMode,
   historyManagement,
   isCompact,
+  onNewChat,
+  newChatDisabledReason,
 }: {
   scrollToBottomRef: React.RefObject<HTMLDivElement>;
   setOpen: (open: boolean) => void;
@@ -32,25 +34,44 @@ function UniversalHeader({
   conversationsDrawerOpened: boolean;
   historyManagement: boolean;
   isCompact?: boolean;
+  onNewChat?: () => void;
+  newChatDisabledReason?: string;
 }) {
   const { setConversationsDrawerOpened, managers, currentModel } = useContext(UniversalChatbotContext);
   const currentManager = managers?.find((m) => m.model === currentModel);
   const modelName = currentManager?.modelName ?? '';
+  const isEmbedded = displayMode === ChatbotDisplayMode.embedded;
+  const historyDisabled = !historyManagement;
   return (
     <ChatbotHeader className={isCompact ? 'arh__header pf-v6-u-p-sm' : 'arh__header'}>
       <ChatbotHeaderMain>
-        {historyManagement && (
-          <ChatbotHeaderMenu
-            isCompact={isCompact}
-            aria-expanded={conversationsDrawerOpened}
-            onMenuToggle={() => setConversationsDrawerOpened((prev) => !prev)}
-          />
-        )}
+        {/* ChatbotHeaderMenu *is* the hamburger/history control (BarsIcon). */}
+        <ChatbotHeaderMenu
+          isCompact={isCompact}
+          menuAriaLabel="Chat history menu"
+          aria-expanded={historyDisabled ? false : conversationsDrawerOpened}
+          isAriaDisabled={historyDisabled}
+          tooltipContent={historyDisabled ? 'Chat history is not available for this assistant' : 'Chat history menu'}
+          onMenuToggle={() => {
+            if (historyDisabled) {
+              return;
+            }
+            setConversationsDrawerOpened((prev) => !prev);
+          }}
+        />
+        <ChatbotHeaderNewChatButton
+          isCompact={isCompact}
+          isAriaDisabled={!!newChatDisabledReason}
+          tooltipContent={newChatDisabledReason ?? 'New chat'}
+          onClick={() => {
+            if (newChatDisabledReason) {
+              return;
+            }
+            onNewChat?.();
+          }}
+        />
 
         <ChatbotHeaderTitle>
-          <div className="pf-v6-u-mr-md">
-            <Brand src={ARH_ICON} alt="Ask Red Hat" />
-          </div>
           <Title headingLevel="h1" size={isCompact ? 'md' : '2xl'}>
             {modelName}
           </Title>
@@ -58,6 +79,7 @@ function UniversalHeader({
       </ChatbotHeaderMain>
       <ChatbotHeaderActions>
         {currentManager?.isPreview ? <UniversalHeaderPreviewBadge /> : null}
+        {/* Fullscreen toggle stays gated on setDisplayMode; RHCLOUD-53766 will supply it for embedded mode. */}
         {setDisplayMode && (
           <Button
             variant="plain"
@@ -73,16 +95,19 @@ function UniversalHeader({
             }
           />
         )}
-        <ChatbotHeaderCloseButton
-          isCompact={isCompact}
-          aria-label="Close AI assistant"
-          onClick={() => {
-            setOpen(false);
-            if (scrollToBottomRef.current) {
-              scrollToBottomRef.current.scrollIntoView({ behavior: 'smooth' });
-            }
-          }}
-        />
+        {/* Embedded mode has no chat-level Close; the Help panel owns dismissal. */}
+        {!isEmbedded && (
+          <ChatbotHeaderCloseButton
+            isCompact={isCompact}
+            aria-label="Close AI assistant"
+            onClick={() => {
+              setOpen(false);
+              if (scrollToBottomRef.current) {
+                scrollToBottomRef.current.scrollIntoView({ behavior: 'smooth' });
+              }
+            }}
+          />
+        )}
       </ChatbotHeaderActions>
     </ChatbotHeader>
   );
