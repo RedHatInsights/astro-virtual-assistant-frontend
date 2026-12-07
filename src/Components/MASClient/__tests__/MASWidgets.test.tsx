@@ -1,10 +1,11 @@
 import React from 'react';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { getModule, getScalprum } from '@scalprum/core';
 import * as debug from '../MASDebug';
 import { MASWidgets } from '../MASWidgets';
 import { WidgetRegistryContext } from '../WidgetRegistryContext';
+import { WidgetInteractionController } from '../widgetInteractions';
 
 jest.mock('@scalprum/core', () => ({ getModule: jest.fn(), getScalprum: jest.fn() }));
 
@@ -387,4 +388,77 @@ it('loads another configured widget without a catalog and does not promote input
     input: { onOutput: 'untrusted' },
     meta: { widget: other.envelope.widget, schemaVersion: other.envelope.schemaVersion, turnId: 'turn', instanceId: 'other' },
   });
+});
+
+it('routes application output through the host and preserves its choice after a failure', async () => {
+  const rejected = jest.fn();
+  const Widget = ({ onOutput }: { onOutput?: (answer: unknown) => Promise<void> }) => {
+    const [choice, setChoice] = React.useState('');
+    return (
+      <>
+        <button onClick={() => setChoice('API')}>Choose API</button>
+        <span>Choice: {choice}</span>
+        {onOutput && (
+          <button
+            onClick={() => {
+              void onOutput({ selected: choice }).catch(rejected);
+            }}
+          >
+            Submit
+          </button>
+        )}
+      </>
+    );
+  };
+  mockGetModule.mockResolvedValue(Widget);
+  mockGetNamespace.mockResolvedValue({ getContract: () => contract });
+  const client = {
+    replyToInteraction: jest
+      .fn()
+      .mockRejectedValueOnce(new Error('Temporary failure'))
+      .mockResolvedValueOnce({ interaction_id: 'interaction', revision: 3, status: 'answered' }),
+    getSessionInteractions: jest.fn(),
+  };
+  const interactions = new WidgetInteractionController(client);
+  const interactive = { ...packet, interaction: { interactionId: 'interaction', revision: 2, status: 'pending' } };
+  render(<MASWidgets widgets={[interactive]} sessionId="session" interactions={interactions} />);
+  fireEvent.click(await screen.findByText('Choose API'));
+  fireEvent.click(screen.getByText('Submit'));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Temporary failure');
+  expect(rejected).toHaveBeenCalledWith(expect.objectContaining({ message: 'Temporary failure' }));
+  expect(screen.getByText('Choice: API')).toBeInTheDocument();
+  fireEvent.click(screen.getByText('Submit'));
+  await waitFor(() => expect(screen.queryByText('Submit')).not.toBeInTheDocument());
+  expect(client.replyToInteraction).toHaveBeenLastCalledWith({
+    sessionId: 'session',
+    executionId: 'turn',
+    interactionId: 'interaction',
+    revision: 2,
+    answer: { selected: 'API' },
+  });
+});
+
+it.each([undefined, null])('does not pass application output for a pending interaction with outputSchema %s', async (outputSchema) => {
+  const Widget = jest.fn<React.ReactElement, [{ input: unknown; meta: unknown }]>(() => <span>Read only</span>);
+  mockGetModule.mockResolvedValue(Widget);
+  mockGetNamespace.mockResolvedValue({ getContract: () => ({ ...identity, outputSchema }) });
+  const interactive = { ...packet, interaction: { interactionId: 'interaction', revision: 2, status: 'pending' } };
+  render(<MASWidgets widgets={[interactive]} sessionId="session" interactions={new WidgetInteractionController({})} />);
+  expect(await screen.findByText('Read only')).toBeInTheDocument();
+  expect(Widget.mock.calls[0][0]).not.toHaveProperty('onOutput');
+});
+
+it.each([undefined, 'answered', 'expired', 'cancelled'] as const)('keeps a registry card read-only for interaction state %s', async (status) => {
+  const Widget = jest.fn<React.ReactElement, [{ payload: unknown; onAnswer?: unknown }]>(() => <span>Registry read only</span>);
+  mockGetModule.mockResolvedValue(Widget);
+  const card = {
+    ...packet,
+    envelope: { ...packet.envelope, widget: 'multiple-choice' },
+    ...(status && { interaction: { interactionId: 'interaction', revision: 2, status, answer: { selected: 'API' } } }),
+  };
+  render(<MASWidgets widgets={[card]} sessionId="session" interactions={new WidgetInteractionController({})} />);
+  expect(await screen.findByText('Registry read only')).toBeInTheDocument();
+  expect(Widget.mock.calls[0][0]).not.toHaveProperty('onAnswer');
+  if (status === 'answered') expect(screen.getByText('Selected: API')).toBeInTheDocument();
+  else expect(screen.queryByText('Selected: API')).not.toBeInTheDocument();
 });

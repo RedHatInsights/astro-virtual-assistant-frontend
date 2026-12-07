@@ -3,10 +3,11 @@ import { getModule, getScalprum } from '@scalprum/core';
 import { isMASDebugEnabled } from './MASDebug';
 import { WidgetMeta } from './types';
 import { WidgetRegistryContext } from './WidgetRegistryContext';
+import { InteractiveWidget, WidgetInteractionController } from './widgetInteractions';
 
 // The fields consumed from mas-client's StoredWidgetInstance. The installed
 // client predates its export; use its published type when that version lands.
-interface StoredWidgetInstance {
+interface StoredWidgetInstance extends InteractiveWidget {
   key: string;
   executionId: string;
   revision?: number;
@@ -27,6 +28,12 @@ export interface MASWidgetContract {
 interface WidgetProps {
   input: Record<string, unknown>;
   meta: WidgetMeta;
+  onOutput?: (answer: unknown) => Promise<void>;
+}
+
+interface RegistryWidgetProps {
+  payload: StoredWidgetInstance['envelope'];
+  onAnswer?: (answer: unknown) => Promise<void>;
 }
 
 type WidgetLoadError = { kind: 'load' } | { kind: 'mismatch'; field: 'widget' | 'schemaVersion'; requested: string; returned: string };
@@ -80,14 +87,32 @@ class WidgetErrorBoundary extends React.Component<React.PropsWithChildren<{ revi
   }
 }
 
-function MASWidgetLoader({ widget, sessionId }: { widget: StoredWidgetInstance; sessionId?: string }) {
+function MASWidgetLoader({
+  widget,
+  sessionId,
+  interactions,
+}: {
+  widget: StoredWidgetInstance;
+  sessionId?: string;
+  interactions?: WidgetInteractionController;
+}) {
   const { envelope, key: instanceId, executionId: turnId } = widget;
   const registryScope = useContext(WidgetRegistryContext);
   const [loadedWidget, setLoadedWidget] = useState<
-    | { kind: 'application'; component: React.ComponentType<WidgetProps> }
-    | { kind: 'registry'; component: React.ComponentType<{ payload: StoredWidgetInstance['envelope'] }> }
+    | { kind: 'application'; component: React.ComponentType<WidgetProps>; supportsOutput: boolean }
+    | { kind: 'registry'; component: React.ComponentType<RegistryWidgetProps> }
   >();
   const [error, setError] = useState<WidgetLoadError>();
+  const [, update] = React.useReducer((value: number) => value + 1, 0);
+  useEffect(() => interactions?.subscribe(update), [interactions]);
+  useEffect(() => {
+    if (sessionId && interactions) interactions.observe(sessionId, widget);
+  }, [sessionId, interactions, widget]);
+  const state = sessionId && interactions ? interactions.state(sessionId, widget) : undefined;
+  const onAnswer =
+    sessionId && interactions && state?.interaction?.status === 'pending'
+      ? (answer: unknown) => interactions.submit(sessionId, widget, answer)
+      : undefined;
 
   useEffect(() => {
     let mounted = true;
@@ -97,7 +122,7 @@ function MASWidgetLoader({ widget, sessionId }: { widget: StoredWidgetInstance; 
       if (/^[A-Za-z_$][\w$-]*$/.test(envelope.widget)) {
         const scope = registryScope ?? 'masWidgetRegistry';
         if (!/^[A-Za-z_$][\w$-]*$/.test(scope)) throw new Error('Invalid registry scope');
-        const component = await getModule<React.ComponentType<{ payload: StoredWidgetInstance['envelope'] }> | undefined>(
+        const component = await getModule<React.ComponentType<RegistryWidgetProps> | undefined>(
           scope,
           './DefaultWidgetRenderer',
           'DefaultWidgetRenderer'
@@ -114,6 +139,7 @@ function MASWidgetLoader({ widget, sessionId }: { widget: StoredWidgetInstance; 
       if (!component) throw new Error('Missing widget component');
       const namespace: unknown = await getScalprum().pluginStore.getExposedModule(target.scope, target.module);
       if (!isRecord(namespace)) throw new Error('Invalid widget module');
+      let supportsOutput = false;
       if (Object.prototype.hasOwnProperty.call(namespace, 'getContract')) {
         const getContract: unknown = namespace.getContract;
         if (typeof getContract !== 'function') throw new Error('Invalid widget contract');
@@ -128,8 +154,9 @@ function MASWidgetLoader({ widget, sessionId }: { widget: StoredWidgetInstance; 
           if (mounted) setError({ kind: 'mismatch', field: 'schemaVersion', requested: envelope.schemaVersion, returned: contract.schemaVersion });
           return;
         }
+        supportsOutput = contract.outputSchema !== undefined && contract.outputSchema !== null;
       }
-      if (mounted) setLoadedWidget({ kind: 'application', component });
+      if (mounted) setLoadedWidget({ kind: 'application', component, supportsOutput });
     };
     load().catch(() => {
       if (mounted) setError({ kind: 'load' });
@@ -153,7 +180,10 @@ function MASWidgetLoader({ widget, sessionId }: { widget: StoredWidgetInstance; 
     );
   }
   if (!loadedWidget) return <span>Loading widget...</span>;
-  if (loadedWidget.kind === 'registry') return React.createElement(loadedWidget.component, { payload: envelope });
+  const selection =
+    state?.interaction?.status === 'answered' && envelope.widget === 'multiple-choice' && isRecord(state.interaction.answer)
+      ? state.interaction.answer.selected
+      : undefined;
   const meta: WidgetMeta = {
     widget: envelope.widget,
     schemaVersion: envelope.schemaVersion,
@@ -161,10 +191,30 @@ function MASWidgetLoader({ widget, sessionId }: { widget: StoredWidgetInstance; 
     ...(sessionId !== undefined && { sessionId }),
     ...(turnId !== undefined && { turnId }),
   };
-  return React.createElement(loadedWidget.component, { input: envelope.input, meta });
+  return (
+    <>
+      {loadedWidget.kind === 'registry'
+        ? React.createElement(loadedWidget.component, { payload: envelope, ...(onAnswer && { onAnswer }) })
+        : React.createElement(loadedWidget.component, {
+            input: envelope.input,
+            meta,
+            ...(loadedWidget.supportsOutput && onAnswer && { onOutput: onAnswer }),
+          })}
+      {typeof selection === 'string' && <p>Selected: {selection}</p>}
+      {state?.error && <span role="alert">{state.error}</span>}
+    </>
+  );
 }
 
-export function MASWidgets({ widgets, sessionId }: { widgets: unknown; sessionId?: string }) {
+export function MASWidgets({
+  widgets,
+  sessionId,
+  interactions,
+}: {
+  widgets: unknown;
+  sessionId?: string;
+  interactions?: WidgetInteractionController;
+}) {
   if (!Array.isArray(widgets)) return null;
   const seen = new Set<string>();
   return (
@@ -180,7 +230,7 @@ export function MASWidgets({ widgets, sessionId }: { widgets: unknown; sessionId
         seen.add(widget.key);
         return (
           <WidgetErrorBoundary key={`${widget.key}-${widget.envelope.widget}-${widget.envelope.schemaVersion}`} revision={widget.revision}>
-            <MASWidgetLoader widget={widget} sessionId={sessionId} />
+            <MASWidgetLoader widget={widget} sessionId={sessionId} interactions={interactions} />
           </WidgetErrorBoundary>
         );
       })}
