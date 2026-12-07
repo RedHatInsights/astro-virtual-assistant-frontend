@@ -38,7 +38,12 @@ function MASMessageEntry({
           message.role === 'bot'
             ? {
                 afterMainContent: (
-                  <MASWidgets widgets={message.additionalAttributes?.widgets} sessionId={conversationId} interactions={interactions} />
+                  <MASWidgets
+                    widgets={message.additionalAttributes?.widgets}
+                    sessionId={conversationId}
+                    interactions={interactions}
+                    turnStatus={message.additionalAttributes?.status}
+                  />
                 ),
               }
             : undefined

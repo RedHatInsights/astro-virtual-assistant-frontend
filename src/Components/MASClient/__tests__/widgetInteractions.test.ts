@@ -49,6 +49,54 @@ it('keeps a newer observed terminal state when an older snapshot is replayed', (
   expect(controller.state('session', widget).interaction).toEqual({ interactionId: 'interaction', revision: 5, status: 'cancelled' });
 });
 
+it('does not overwrite a newer streamed revision with a late submission response', async () => {
+  let resolve!: (value: { interaction_id: string; revision: number; status: 'answered' }) => void;
+  const client = {
+    replyToInteraction: jest.fn(
+      () =>
+        new Promise<{ interaction_id: string; revision: number; status: 'answered' }>((done) => {
+          resolve = done;
+        })
+    ),
+    getSessionInteractions: jest.fn(),
+  };
+  const controller = new WidgetInteractionController(client);
+  const initial = { ...widget, interaction: { interactionId: 'interaction', revision: 2, status: 'pending' as const } };
+  const pending = controller.submit('session', initial, { selected: 'API' });
+  controller.observe('session', { ...initial, interaction: { ...initial.interaction, revision: 4, status: 'cancelled' } });
+  resolve({ interaction_id: 'interaction', revision: 3, status: 'answered' });
+  await pending;
+  expect(controller.state('session', initial).interaction).toMatchObject({ revision: 4, status: 'cancelled' });
+});
+
+it('does not overwrite a newer stream revision with a late conflict refresh', async () => {
+  let resolve!: (events: unknown[]) => void;
+  const client = {
+    replyToInteraction: jest.fn().mockRejectedValue(Object.assign(new Error('Conflict'), { status: 409 })),
+    getSessionInteractions: jest.fn(
+      () =>
+        new Promise<unknown[]>((done) => {
+          resolve = done;
+        })
+    ),
+  };
+  const controller = new WidgetInteractionController(client);
+  const pending = controller.submit('session', widget, { selected: 'API' });
+  await Promise.resolve();
+  controller.observe('session', { ...widget, interaction: { interactionId: 'interaction', revision: 5, status: 'cancelled' } });
+  resolve([event(4, 'pending')]);
+  await expect(pending).rejects.toThrow('Conflict');
+  expect(controller.state('session', widget).interaction).toMatchObject({ revision: 5, status: 'cancelled' });
+});
+
+it.each(['COMPLETED', 'FAILED', 'CANCELLED'] as const)('never dispatches a stale pending card after turn %s', async (status) => {
+  const client = { replyToInteraction: jest.fn(), getSessionInteractions: jest.fn() };
+  const controller = new WidgetInteractionController(client);
+  controller.observeTurn('session', widget.executionId, status);
+  await expect(controller.submit('session', widget, { selected: 'API' })).rejects.toThrow('cannot be submitted');
+  expect(client.replyToInteraction).not.toHaveBeenCalled();
+});
+
 it('locks duplicate submissions and leaves a retryable failure on the owning card', async () => {
   let reject!: (reason: Error) => void;
   const client = {

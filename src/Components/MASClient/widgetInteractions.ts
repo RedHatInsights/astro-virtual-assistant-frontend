@@ -15,6 +15,12 @@ export interface InteractiveWidget {
   interaction?: WidgetInteraction;
 }
 
+export type TurnStatus = 'PENDING' | 'QUEUED' | 'RUNNING' | 'COMPLETED' | 'FAILED' | 'CANCELLED' | 'LOCKED' | 'IN_USE';
+
+export function isTerminalTurn(status?: TurnStatus): boolean {
+  return status === 'COMPLETED' || status === 'FAILED' || status === 'CANCELLED';
+}
+
 interface InteractionReply {
   sessionId: string;
   executionId: string;
@@ -58,6 +64,7 @@ export class WidgetInteractionController {
   private readonly conflicts = new Set<string>();
   private readonly errors = new Map<string, string>();
   private readonly listeners = new Set<() => void>();
+  private readonly terminalTurns = new Set<string>();
 
   constructor(private readonly client: unknown) {}
 
@@ -72,10 +79,15 @@ export class WidgetInteractionController {
     this.listeners.forEach((listener) => listener());
   }
 
-  observe(sessionId: string, widget: InteractiveWidget) {
-    const incoming = widget.interaction;
-    if (!isInteraction(incoming)) return;
-    const key = keyFor(sessionId, widget, incoming.interactionId);
+  observeTurn(sessionId: string, executionId: string, status?: TurnStatus) {
+    const key = JSON.stringify([sessionId, executionId]);
+    if (isTerminalTurn(status) && !this.terminalTurns.has(key)) {
+      this.terminalTurns.add(key);
+      this.notify();
+    }
+  }
+
+  private merge(key: string, incoming: WidgetInteraction) {
     const previous = this.states.get(key);
     if (!previous || incoming.revision > previous.revision) {
       this.states.set(key, incoming);
@@ -83,15 +95,24 @@ export class WidgetInteractionController {
     }
   }
 
+  observe(sessionId: string, widget: InteractiveWidget) {
+    const incoming = widget.interaction;
+    if (!isInteraction(incoming)) return;
+    const key = keyFor(sessionId, widget, incoming.interactionId);
+    this.merge(key, incoming);
+  }
+
   state(sessionId: string, widget: InteractiveWidget) {
     const incoming = isInteraction(widget.interaction) ? widget.interaction : undefined;
-    if (!incoming) return { interaction: undefined, submitting: false, error: undefined };
+    const terminal = this.terminalTurns.has(JSON.stringify([sessionId, widget.executionId]));
+    if (!incoming) return { interaction: undefined, submitting: false, error: undefined, terminal };
     const key = keyFor(sessionId, widget, incoming.interactionId);
     const stored = this.states.get(key);
     return {
       interaction: stored && stored.revision >= incoming.revision ? stored : incoming,
       submitting: this.pending.has(key),
       error: this.errors.get(key),
+      terminal,
     };
   }
 
@@ -108,16 +129,18 @@ export class WidgetInteractionController {
       if (!latest || candidate.revision > latest.revision) latest = candidate;
     }
     if (!latest) throw new Error('Unable to refresh this interaction. Please retry.');
-    this.states.set(key, latest);
+    this.merge(key, latest);
     this.conflicts.delete(key);
     this.notify();
   }
 
   async submit(sessionId: string, widget: InteractiveWidget, answer: unknown): Promise<void> {
-    const initial = this.state(sessionId, widget).interaction;
-    if (!initial || initial.status !== 'pending' || !isRecord(answer)) throw new Error('This interaction cannot be submitted.');
+    const state = this.state(sessionId, widget);
+    const initial = state.interaction;
+    if (state.terminal || !initial || initial.status !== 'pending' || !isRecord(answer)) throw new Error('This interaction cannot be submitted.');
     const key = keyFor(sessionId, widget, initial.interactionId);
     if (this.pending.has(key)) throw new Error('Submission is already in progress.');
+    this.merge(key, initial);
     this.pending.add(key);
     this.errors.delete(key);
     this.notify();
@@ -141,7 +164,7 @@ export class WidgetInteractionController {
       ) {
         throw new Error('Invalid interaction response.');
       }
-      this.states.set(key, {
+      this.merge(key, {
         ...initial,
         revision: result.revision,
         status: result.status,

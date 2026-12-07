@@ -224,7 +224,7 @@ it('submits only the owning reply and retains the confirmed selection on remount
   );
   const cards = await screen.findAllByTestId('widget-9');
   fireEvent.click(within(cards[0]).getByText('API'));
-  expect(screen.queryByText('Selected: API')).not.toBeInTheDocument();
+  expect(screen.queryByText('Response recorded: API')).not.toBeInTheDocument();
   fireEvent.click(within(cards[0]).getByText('Submit'));
   fireEvent.click(within(cards[0]).getByText('Submit'));
   expect(interactionClient.replyToInteraction).toHaveBeenCalledTimes(1);
@@ -235,14 +235,14 @@ it('submits only the owning reply and retains the confirmed selection on remount
     revision: 2,
     answer: { selected: 'API' },
   });
-  expect(screen.queryByText('Selected: API')).not.toBeInTheDocument();
+  expect(screen.queryByText('Response recorded: API')).not.toBeInTheDocument();
   await act(async () => accept({ interaction_id: 'interaction-first', status: 'answered', revision: 3 }));
-  expect(screen.getAllByText('Selected: API')).toHaveLength(1);
+  expect(screen.getAllByText('Response recorded: API')).toHaveLength(1);
   expect(within(cards[0]).queryByText('Submit')).not.toBeInTheDocument();
   expect(within(cards[1]).getByText('Submit')).toBeInTheDocument();
   rendered.unmount();
   render(<MASWidgets widgets={[first]} sessionId={chunk.conversationId} interactions={interactions} />);
-  expect(await screen.findByText('Selected: API')).toBeInTheDocument();
+  expect(await screen.findByText('Response recorded: API')).toBeInTheDocument();
   expect(screen.queryByText('Submit')).not.toBeInTheDocument();
   expect(interactionClient.replyToInteraction).toHaveBeenCalledTimes(1);
 });

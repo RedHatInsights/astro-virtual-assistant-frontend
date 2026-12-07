@@ -81,6 +81,45 @@ it.each([
   expect(Widget).not.toHaveBeenCalled();
 });
 
+it('disables native picker controls and makes the resolved card inert', async () => {
+  const Picker = ({ onAnswer }: { onAnswer?: (answer: unknown) => Promise<void> }) => {
+    const [selected, setSelected] = React.useState('API');
+    return (
+      <>
+        {['API', 'CLI'].map((option) => (
+          <label key={option}>
+            <input type="radio" name="choice" value={option} checked={selected === option} onChange={() => setSelected(option)} />
+            {option}
+          </label>
+        ))}
+        <button onClick={() => void onAnswer?.({ selected })}>Submit picker</button>
+      </>
+    );
+  };
+  mockGetModule.mockResolvedValue(Picker);
+  const client = {
+    replyToInteraction: jest.fn().mockResolvedValue({ interaction_id: 'interaction', revision: 3, status: 'answered' }),
+    getSessionInteractions: jest.fn(),
+  };
+  const interactive = {
+    ...packet,
+    envelope: { ...packet.envelope, widget: 'multiple-choice' },
+    interaction: { interactionId: 'interaction', revision: 2, status: 'pending' },
+  };
+  render(<MASWidgets widgets={[interactive]} sessionId="session" interactions={new WidgetInteractionController(client)} />);
+  fireEvent.click(await screen.findByText('Submit picker'));
+  expect(await screen.findByText('Response recorded: API')).toBeInTheDocument();
+  const api = screen.getByLabelText('API');
+  const cli = screen.getByLabelText('CLI');
+  expect(api).toBeChecked();
+  expect(cli).toBeDisabled();
+  expect(cli.closest('fieldset')).toHaveAttribute('inert');
+  (cli as HTMLInputElement).click();
+  fireEvent.keyDown(cli, { key: ' ', code: 'Space' });
+  expect(api).toBeChecked();
+  expect(cli).not.toBeChecked();
+});
+
 it.each([false, true])('reports a nested widget ID mismatch with debug=%s and isolates the failure', async (enabled) => {
   jest.spyOn(debug, 'isMASDebugEnabled').mockReturnValue(enabled);
   const nested = { ...packet, envelope: { ...packet.envelope, widget: 'frontendStarterApp.widgets/HelloWorld' } };
@@ -459,6 +498,75 @@ it.each([undefined, 'answered', 'expired', 'cancelled'] as const)('keeps a regis
   render(<MASWidgets widgets={[card]} sessionId="session" interactions={new WidgetInteractionController({})} />);
   expect(await screen.findByText('Registry read only')).toBeInTheDocument();
   expect(Widget.mock.calls[0][0]).not.toHaveProperty('onAnswer');
-  if (status === 'answered') expect(screen.getByText('Selected: API')).toBeInTheDocument();
-  else expect(screen.queryByText('Selected: API')).not.toBeInTheDocument();
+  if (status === 'answered') expect(screen.getByText('Response recorded: API')).toBeInTheDocument();
+  else expect(screen.queryByText('Response recorded: API')).not.toBeInTheDocument();
+});
+
+it.each(['COMPLETED', 'FAILED', 'CANCELLED'] as const)('does not offer or dispatch output after turn %s', async (turnStatus) => {
+  const Widget = jest.fn(({ onOutput }: { onOutput?: (answer: unknown) => Promise<void> }) => <span>{onOutput ? 'interactive' : 'read only'}</span>);
+  mockGetModule.mockResolvedValue(Widget);
+  mockGetNamespace.mockResolvedValue({ getContract: () => contract });
+  const client = { replyToInteraction: jest.fn(), getSessionInteractions: jest.fn() };
+  const interactive = { ...packet, interaction: { interactionId: 'interaction', revision: 2, status: 'pending' } };
+  render(<MASWidgets widgets={[interactive]} sessionId="session" interactions={new WidgetInteractionController(client)} turnStatus={turnStatus} />);
+  expect(await screen.findByText('read only')).toBeInTheDocument();
+  expect(Widget.mock.calls[0][0]).not.toHaveProperty('onOutput');
+  expect(client.replyToInteraction).not.toHaveBeenCalled();
+});
+
+it('rejects an old callback when the owning turn becomes terminal', async () => {
+  let callback: ((answer: unknown) => Promise<void>) | undefined;
+  const Widget = ({ onOutput }: { onOutput?: (answer: unknown) => Promise<void> }) => {
+    if (onOutput) callback = onOutput;
+    return <span>Widget</span>;
+  };
+  mockGetModule.mockResolvedValue(Widget);
+  mockGetNamespace.mockResolvedValue({ getContract: () => contract });
+  const client = { replyToInteraction: jest.fn(), getSessionInteractions: jest.fn() };
+  const interactive = { ...packet, interaction: { interactionId: 'interaction', revision: 2, status: 'pending' } };
+  const interactions = new WidgetInteractionController(client);
+  const { rerender } = render(<MASWidgets widgets={[interactive]} sessionId="session" interactions={interactions} turnStatus="RUNNING" />);
+  await screen.findByText('Widget');
+  expect(callback).toBeDefined();
+  rerender(<MASWidgets widgets={[interactive]} sessionId="session" interactions={interactions} turnStatus="COMPLETED" />);
+  await expect(callback?.({ selected: 'API' })).rejects.toThrow('cannot be submitted');
+  expect(client.replyToInteraction).not.toHaveBeenCalled();
+});
+
+it('uses a chart provider formatter only after the answer is accepted', async () => {
+  let accept!: (result: { interaction_id: string; revision: number; status: 'answered' }) => void;
+  const client = {
+    replyToInteraction: jest.fn(
+      () =>
+        new Promise<{ interaction_id: string; revision: number; status: 'answered' }>((resolve) => {
+          accept = resolve;
+        })
+    ),
+    getSessionInteractions: jest.fn(),
+  };
+  const Chart = ({ onOutput }: { onOutput?: (answer: unknown) => Promise<void> }) => (
+    <button onClick={() => void onOutput?.({ threshold: 80, enabled: false })}>Save chart</button>
+  );
+  mockGetModule.mockResolvedValue(Chart);
+  mockGetNamespace.mockResolvedValue({
+    getContract: () => ({ ...contract, formatConfirmation: (answer: { threshold: number }) => `Saved: Notifications at ${answer.threshold}%` }),
+  });
+  const interactive = { ...packet, interaction: { interactionId: 'interaction', revision: 2, status: 'pending' } };
+  render(<MASWidgets widgets={[interactive]} sessionId="session" interactions={new WidgetInteractionController(client)} />);
+  fireEvent.click(await screen.findByText('Save chart'));
+  expect(screen.queryByText('Saved: Notifications at 80%')).not.toBeInTheDocument();
+  accept({ interaction_id: 'interaction', revision: 3, status: 'answered' });
+  expect(await screen.findByText('Saved: Notifications at 80%')).toBeInTheDocument();
+});
+
+it.each([
+  [{ threshold: 80, enabled: false }, 'Response recorded: threshold: 80, enabled: false'],
+  [{ selected: 0 }, 'Response recorded: 0'],
+  [undefined, 'Response recorded.'],
+])('uses a generic confirmation for %s', async (answer, expected) => {
+  mockGetModule.mockResolvedValue(() => <span>Card</span>);
+  mockGetNamespace.mockResolvedValue({ getContract: () => ({ ...contract, formatConfirmation: () => '  ' }) });
+  const interactive = { ...packet, interaction: { interactionId: 'interaction', revision: 2, status: 'answered', answer } };
+  render(<MASWidgets widgets={[interactive]} sessionId="session" interactions={new WidgetInteractionController({})} />);
+  expect(await screen.findByText(expected)).toBeInTheDocument();
 });

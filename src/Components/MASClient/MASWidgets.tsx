@@ -3,7 +3,7 @@ import { getModule, getScalprum } from '@scalprum/core';
 import { isMASDebugEnabled } from './MASDebug';
 import { WidgetMeta } from './types';
 import { WidgetRegistryContext } from './WidgetRegistryContext';
-import { InteractiveWidget, WidgetInteractionController } from './widgetInteractions';
+import { InteractiveWidget, TurnStatus, WidgetInteractionController, isTerminalTurn } from './widgetInteractions';
 
 // The fields consumed from mas-client's StoredWidgetInstance. The installed
 // client predates its export; use its published type when that version lands.
@@ -23,6 +23,7 @@ interface StoredWidgetInstance extends InteractiveWidget {
 export interface MASWidgetContract {
   widget: string;
   schemaVersion: string;
+  formatConfirmation?: (answer: unknown) => string;
 }
 
 interface WidgetProps {
@@ -40,6 +41,26 @@ type WidgetLoadError = { kind: 'load' } | { kind: 'mismatch'; field: 'widget' | 
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === 'object' && !Array.isArray(value);
+}
+
+function confirmation(answer: unknown, formatter?: (answer: unknown) => string): string {
+  try {
+    const label = formatter?.(answer);
+    if (typeof label === 'string' && label.trim()) return label;
+  } catch {
+    // A provider formatter must not prevent the host's fallback confirmation.
+  }
+  const scalar = (value: unknown) =>
+    typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean' ? String(value) : undefined;
+  if (isRecord(answer)) {
+    const entries = Object.entries(answer).flatMap(([key, value]) => {
+      const text = scalar(value);
+      return text !== undefined && text !== '' ? [[key, text]] : [];
+    });
+    if (entries.length === 1 && entries[0][0] === 'selected') return `Response recorded: ${entries[0][1]}`;
+    if (entries.length) return `Response recorded: ${entries.map(([key, value]) => `${key}: ${value}`).join(', ')}`;
+  }
+  return 'Response recorded.';
 }
 
 function isMASWidget(value: unknown): value is StoredWidgetInstance {
@@ -91,26 +112,31 @@ function MASWidgetLoader({
   widget,
   sessionId,
   interactions,
+  turnStatus,
 }: {
   widget: StoredWidgetInstance;
   sessionId?: string;
   interactions?: WidgetInteractionController;
+  turnStatus?: TurnStatus;
 }) {
   const { envelope, key: instanceId, executionId: turnId } = widget;
   const registryScope = useContext(WidgetRegistryContext);
   const [loadedWidget, setLoadedWidget] = useState<
-    | { kind: 'application'; component: React.ComponentType<WidgetProps>; supportsOutput: boolean }
+    | { kind: 'application'; component: React.ComponentType<WidgetProps>; supportsOutput: boolean; formatConfirmation?: (answer: unknown) => string }
     | { kind: 'registry'; component: React.ComponentType<RegistryWidgetProps> }
   >();
   const [error, setError] = useState<WidgetLoadError>();
   const [, update] = React.useReducer((value: number) => value + 1, 0);
   useEffect(() => interactions?.subscribe(update), [interactions]);
   useEffect(() => {
-    if (sessionId && interactions) interactions.observe(sessionId, widget);
-  }, [sessionId, interactions, widget]);
+    if (sessionId && interactions) {
+      interactions.observeTurn(sessionId, widget.executionId, turnStatus);
+      interactions.observe(sessionId, widget);
+    }
+  }, [sessionId, interactions, widget, turnStatus]);
   const state = sessionId && interactions ? interactions.state(sessionId, widget) : undefined;
   const onAnswer =
-    sessionId && interactions && state?.interaction?.status === 'pending'
+    sessionId && interactions && !isTerminalTurn(turnStatus) && !state?.terminal && state?.interaction?.status === 'pending'
       ? (answer: unknown) => interactions.submit(sessionId, widget, answer)
       : undefined;
 
@@ -140,6 +166,7 @@ function MASWidgetLoader({
       const namespace: unknown = await getScalprum().pluginStore.getExposedModule(target.scope, target.module);
       if (!isRecord(namespace)) throw new Error('Invalid widget module');
       let supportsOutput = false;
+      let formatConfirmation: ((answer: unknown) => string) | undefined;
       if (Object.prototype.hasOwnProperty.call(namespace, 'getContract')) {
         const getContract: unknown = namespace.getContract;
         if (typeof getContract !== 'function') throw new Error('Invalid widget contract');
@@ -155,8 +182,9 @@ function MASWidgetLoader({
           return;
         }
         supportsOutput = contract.outputSchema !== undefined && contract.outputSchema !== null;
+        if (typeof contract.formatConfirmation === 'function') formatConfirmation = contract.formatConfirmation as (answer: unknown) => string;
       }
-      if (mounted) setLoadedWidget({ kind: 'application', component, supportsOutput });
+      if (mounted) setLoadedWidget({ kind: 'application', component, supportsOutput, formatConfirmation });
     };
     load().catch(() => {
       if (mounted) setError({ kind: 'load' });
@@ -180,10 +208,7 @@ function MASWidgetLoader({
     );
   }
   if (!loadedWidget) return <span>Loading widget...</span>;
-  const selection =
-    state?.interaction?.status === 'answered' && envelope.widget === 'multiple-choice' && isRecord(state.interaction.answer)
-      ? state.interaction.answer.selected
-      : undefined;
+  const resolved = !!state?.interaction && (state.interaction.status !== 'pending' || !!state.terminal || isTerminalTurn(turnStatus));
   const meta: WidgetMeta = {
     widget: envelope.widget,
     schemaVersion: envelope.schemaVersion,
@@ -193,14 +218,27 @@ function MASWidgetLoader({
   };
   return (
     <>
-      {loadedWidget.kind === 'registry'
-        ? React.createElement(loadedWidget.component, { payload: envelope, ...(onAnswer && { onAnswer }) })
-        : React.createElement(loadedWidget.component, {
-            input: envelope.input,
-            meta,
-            ...(loadedWidget.supportsOutput && onAnswer && { onOutput: onAnswer }),
-          })}
-      {typeof selection === 'string' && <p>Selected: {selection}</p>}
+      <fieldset
+        disabled={resolved}
+        ref={(element) => {
+          if (element) {
+            if (resolved) element.setAttribute('inert', '');
+            else element.removeAttribute('inert');
+          }
+        }}
+        style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}
+      >
+        {loadedWidget.kind === 'registry'
+          ? React.createElement(loadedWidget.component, { payload: envelope, ...(onAnswer && { onAnswer }) })
+          : React.createElement(loadedWidget.component, {
+              input: envelope.input,
+              meta,
+              ...(loadedWidget.supportsOutput && onAnswer && { onOutput: onAnswer }),
+            })}
+      </fieldset>
+      {state?.interaction?.status === 'answered' && (
+        <p>{confirmation(state.interaction.answer, loadedWidget.kind === 'application' ? loadedWidget.formatConfirmation : undefined)}</p>
+      )}
       {state?.error && <span role="alert">{state.error}</span>}
     </>
   );
@@ -210,10 +248,12 @@ export function MASWidgets({
   widgets,
   sessionId,
   interactions,
+  turnStatus,
 }: {
   widgets: unknown;
   sessionId?: string;
   interactions?: WidgetInteractionController;
+  turnStatus?: TurnStatus;
 }) {
   if (!Array.isArray(widgets)) return null;
   const seen = new Set<string>();
@@ -230,7 +270,7 @@ export function MASWidgets({
         seen.add(widget.key);
         return (
           <WidgetErrorBoundary key={`${widget.key}-${widget.envelope.widget}-${widget.envelope.schemaVersion}`} revision={widget.revision}>
-            <MASWidgetLoader widget={widget} sessionId={sessionId} interactions={interactions} />
+            <MASWidgetLoader widget={widget} sessionId={sessionId} interactions={interactions} turnStatus={turnStatus} />
           </WidgetErrorBoundary>
         );
       })}
