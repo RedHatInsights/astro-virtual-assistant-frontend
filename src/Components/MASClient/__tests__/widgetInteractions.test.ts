@@ -1,4 +1,7 @@
 import { InteractiveWidget, WidgetInteractionController } from '../widgetInteractions';
+import type { InteractionStatus, SessionInteractionEvent } from '@redhat-cloud-services/mas-client';
+
+const unusedClient = () => ({ replyToInteraction: jest.fn(), getSessionInteractions: jest.fn() });
 
 const widget: InteractiveWidget = {
   key: 'exec::inv::widget',
@@ -7,12 +10,21 @@ const widget: InteractiveWidget = {
   widgetId: 'widget',
   interaction: { interactionId: 'interaction', revision: 3, status: 'pending' },
 };
-const event = (revision: number, status: string, answer: unknown = null) => ({
+const event = (revision: number, status: InteractionStatus, answer: unknown = null): SessionInteractionEvent => ({
   type: 'interaction.updated',
+  event_id: 'event',
+  node_uid: 'node',
   execution_id: 'exec',
   invocation_id: 'inv',
-  payload: { widgetId: 'widget' },
-  interaction: { interaction_id: 'interaction', revision, status, answer },
+  payload: { type: 'widget', widgetId: 'widget', widget: 'multiple-choice', schemaVersion: '1.0', revision: 1, input: {} },
+  interaction: {
+    interaction_id: 'interaction',
+    revision,
+    status,
+    answer,
+    request: { key: 'key', prompt: 'prompt', answer_schema: {}, timeout_seconds: null },
+    expires_at: null,
+  },
 });
 
 it('submits the interaction revision and retains accepted state per session and widget', async () => {
@@ -43,7 +55,7 @@ it('submits the interaction revision and retains accepted state per session and 
 });
 
 it('keeps a newer observed terminal state when an older snapshot is replayed', () => {
-  const controller = new WidgetInteractionController({});
+  const controller = new WidgetInteractionController(unusedClient());
   controller.observe('session', { ...widget, interaction: { interactionId: 'interaction', revision: 5, status: 'cancelled' } });
   controller.observe('session', widget);
   expect(controller.state('session', widget).interaction).toEqual({ interactionId: 'interaction', revision: 5, status: 'cancelled' });
@@ -70,12 +82,12 @@ it('does not overwrite a newer streamed revision with a late submission response
 });
 
 it('does not overwrite a newer stream revision with a late conflict refresh', async () => {
-  let resolve!: (events: unknown[]) => void;
+  let resolve!: (events: SessionInteractionEvent[]) => void;
   const client = {
     replyToInteraction: jest.fn().mockRejectedValue(Object.assign(new Error('Conflict'), { status: 409 })),
     getSessionInteractions: jest.fn(
       () =>
-        new Promise<unknown[]>((done) => {
+        new Promise<SessionInteractionEvent[]>((done) => {
           resolve = done;
         })
     ),
@@ -152,11 +164,10 @@ it('does not submit again when conflict refresh fails or returns unrelated data'
   expect(controller.state('session', widget).interaction).toMatchObject({ revision: 6, status: 'answered', answer: { selected: 'API' } });
 });
 
-it('rejects invalid, terminal, or unavailable submissions', async () => {
-  const controller = new WidgetInteractionController({});
+it('rejects invalid or terminal submissions', async () => {
+  const controller = new WidgetInteractionController(unusedClient());
   await expect(controller.submit('session', widget, null)).rejects.toThrow('cannot be submitted');
   await expect(
     controller.submit('session', { ...widget, interaction: { interactionId: 'interaction', revision: 4, status: 'expired' } }, {})
   ).rejects.toThrow('cannot be submitted');
-  await expect(controller.submit('session', widget, {})).rejects.toThrow('does not support');
 });

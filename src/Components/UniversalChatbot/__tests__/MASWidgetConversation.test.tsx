@@ -3,6 +3,8 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import '@testing-library/jest-dom';
 import { AIStateProvider } from '@redhat-cloud-services/ai-react-state';
 import { createClientStateManager } from '@redhat-cloud-services/ai-client-state';
+import { MASClient } from '@redhat-cloud-services/mas-client';
+import { TextDecoder, TextEncoder } from 'util';
 import { getModule, getScalprum } from '@scalprum/core';
 import UniversalMessages from '../UniversalMessages';
 import MASMessageEntry from '../../MASClient/MASMessageEntry';
@@ -14,6 +16,7 @@ import { MASWidgets } from '../../MASClient/MASWidgets';
 
 jest.unmock('@redhat-cloud-services/ai-react-state');
 jest.unmock('@redhat-cloud-services/ai-client-state');
+jest.unmock('@redhat-cloud-services/mas-client');
 jest.mock('@scalprum/core', () => ({ getModule: jest.fn(), getScalprum: jest.fn() }));
 jest.mock('../../MASClient/MASAgentStatusPanel', () => () => null);
 jest.mock('../UniversalBanner', () => () => null);
@@ -245,4 +248,123 @@ it('submits only the owning reply and retains the confirmed selection on remount
   expect(await screen.findByText('Response recorded: API')).toBeInTheDocument();
   expect(screen.queryByText('Submit')).not.toBeInTheDocument();
   expect(interactionClient.replyToInteraction).toHaveBeenCalledTimes(1);
+});
+
+it('streams a pending card through the published MAS client and confirms only after its reply is accepted', async () => {
+  const originalDecoder = global.TextDecoder;
+  global.TextDecoder = TextDecoder as typeof global.TextDecoder;
+  const timeout = Object.getOwnPropertyDescriptor(AbortSignal, 'timeout');
+  const any = Object.getOwnPropertyDescriptor(AbortSignal, 'any');
+  const randomUUID = Object.getOwnPropertyDescriptor(crypto, 'randomUUID');
+  Object.defineProperty(AbortSignal, 'timeout', { configurable: true, value: () => new AbortController().signal });
+  Object.defineProperty(AbortSignal, 'any', { configurable: true, value: () => new AbortController().signal });
+  Object.defineProperty(crypto, 'randomUUID', { configurable: true, value: () => '00000000-0000-4000-8000-000000000001' });
+  try {
+    const event = {
+      type: 'interaction.requested',
+      event_id: 'event',
+      execution_id: 'exec-clicked',
+      invocation_id: 'inv-clicked',
+      node_uid: 'node',
+      payload: { type: 'widget', widgetId: 'card-clicked', widget: 'multiple-choice', schemaVersion: '1.0', revision: 9, input: {} },
+      interaction: {
+        interaction_id: 'interaction-clicked',
+        revision: 2,
+        status: 'pending',
+        request: { key: 'choice', prompt: 'Pick', answer_schema: {}, timeout_seconds: null },
+        expires_at: null,
+        answer: null,
+      },
+    };
+    const otherEvent = {
+      ...event,
+      event_id: 'other-event',
+      invocation_id: 'inv-other',
+      payload: { ...event.payload, widgetId: 'card-other' },
+      interaction: { ...event.interaction, interaction_id: 'interaction-other', revision: 6 },
+    };
+    let finishStream!: () => void;
+    const streamEnd = new Promise<{ done: true; value: undefined }>((resolve) => {
+      finishStream = () => resolve({ done: true, value: undefined });
+    });
+    const read = jest
+      .fn()
+      .mockResolvedValueOnce({ done: false, value: new TextEncoder().encode(`${JSON.stringify(otherEvent)}\n${JSON.stringify(event)}\n`) })
+      .mockImplementation(() => streamEnd);
+    let accept!: () => void;
+    const accepted = new Promise<Response>((resolve) => {
+      accept = () =>
+        resolve({ ok: true, json: async () => ({ interaction_id: 'interaction-clicked', status: 'answered', revision: 3 }) } as Response);
+    });
+    const fetchMock = jest.fn(async (url: RequestInfo | URL, _init?: RequestInit) => {
+      void _init;
+      const path = String(url);
+      if (path.includes('session.interaction.reply')) return accepted;
+      if (path.includes('session.subscribe'))
+        return { ok: true, body: { getReader: () => ({ read, releaseLock: jest.fn() }) } } as unknown as Response;
+      if (path.includes('session.chat.get')) return { ok: true, json: async () => ({ messages: [], status: 'RUNNING' }) } as Response;
+      if (path.includes('user.session.submit')) return { ok: true, json: async () => ({}) } as Response;
+      throw new Error(`Unexpected request: ${path}`);
+    });
+    const client = new MASClient({ baseUrl: 'https://mas.example', blueprintId: 'blueprint', fetchFunction: fetchMock as typeof fetch });
+    const manager = createClientStateManager(client);
+    const interactions = new WidgetInteractionController(client);
+    await manager.setActiveConversationId('session-clicked');
+    (getModule as jest.Mock)
+      .mockReset()
+      .mockResolvedValue(({ payload, onAnswer }: { payload: { widgetId: string }; onAnswer?: (answer: unknown) => Promise<void> }) => (
+        <button
+          onClick={() => {
+            void onAnswer?.({ selected: 'API' });
+          }}
+        >
+          Choose {payload.widgetId}
+        </button>
+      ));
+    const Entry: typeof MASMessageEntry = (props) => <MASMessageEntry {...props} interactions={interactions} />;
+    render(
+      <AIStateProvider stateManager={manager}>
+        <UniversalMessages
+          avatar=""
+          setIsBannerOpen={() => undefined}
+          isBannerOpen={false}
+          scrollToBottomRef={React.createRef()}
+          MessageEntryComponent={Entry}
+        />
+      </AIStateProvider>
+    );
+    let sending!: Promise<unknown>;
+    act(() => {
+      sending = manager.sendMessage('Question', { stream: true });
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Choose card-clicked' }));
+    await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => String(url).includes('session.interaction.reply'))).toBe(true));
+    const reply = fetchMock.mock.calls.find(([url]) => String(url).includes('session.interaction.reply'));
+    expect(reply?.[1]).toMatchObject({ method: 'POST' });
+    expect(JSON.parse((reply?.[1] as RequestInit).body as string)).toEqual({
+      sessionId: 'session-clicked',
+      executionId: 'exec-clicked',
+      interactionId: 'interaction-clicked',
+      revision: 2,
+      answer: { selected: 'API' },
+    });
+    expect(screen.queryByText('Response recorded: API')).not.toBeInTheDocument();
+    await act(async () => {
+      accept();
+    });
+    expect(await screen.findByText('Response recorded: API')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Choose card-other' })).toBeEnabled();
+    await act(async () => {
+      finishStream();
+      await sending;
+    });
+  } finally {
+    if (timeout) Object.defineProperty(AbortSignal, 'timeout', timeout);
+    else Reflect.deleteProperty(AbortSignal, 'timeout');
+    if (any) Object.defineProperty(AbortSignal, 'any', any);
+    else Reflect.deleteProperty(AbortSignal, 'any');
+    if (randomUUID) Object.defineProperty(crypto, 'randomUUID', randomUUID);
+    else Reflect.deleteProperty(crypto, 'randomUUID');
+    global.TextDecoder = originalDecoder;
+  }
 });

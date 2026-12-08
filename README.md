@@ -24,7 +24,7 @@ If you want to run your backend locally:
 
 For application-owned widgets Astro passes `item.envelope.input` directly as the React `input` prop, alongside host-owned `meta`. The starter app's existing `HelloWorld` exports `getContract()`, but returns the ID `starter.hello-world` and accepts flat `runId` and `text` props. A provider wrapper must declare `frontendStarterApp.HelloWorld`, validate `input`, and forward `runId` and `text` to that component. That is separate provider work; `StartApp` below is a worked example, not a shipped module.
 
-Astro renders processed widget instances from `additionalAttributes.widgets` in assistant messages. Live delivery and interaction submission require a future `mas-client` release that forwards widget snapshots and provides `replyToInteraction` and `getSessionInteractions`; this change does not upgrade the client. For a manual preview, use the last debug-enabled revision [`fd2cd51`](https://github.com/RedHatInsights/astro-virtual-assistant-frontend/commit/fd2cd512735b9ff1de93f052fb589c34f1ec6d6d) and its README. The preview listener and logger are not present on HEAD.
+Astro renders processed widget instances from `additionalAttributes.widgets` in assistant messages. `mas-client` forwards widget snapshots and provides `replyToInteraction` and `getSessionInteractions`. For a manual preview, use the last debug-enabled revision [`fd2cd51`](https://github.com/RedHatInsights/astro-virtual-assistant-frontend/commit/fd2cd512735b9ff1de93f052fb589c34f1ec6d6d) and its README. The preview listener and logger are not present on HEAD.
 
 #### How the host loads widgets
 
@@ -38,7 +38,7 @@ The host submits the owning card's session, execution, interaction ID and intera
 
 #### Create a federated widget and render it in an Astro message.
 
-This is a **hypothetical provider example**, not a shipped starter-app module. It describes provider files to create separately; Astro only loads the resulting federation module. The example asks “Start Inventory in staging?” and can emit Approve or Reject when a future host supplies an output callback.
+This is a **hypothetical provider example**, not a shipped starter-app module. It describes provider files to create separately; Astro only loads the resulting federation module. The example asks “Start Inventory in staging?” and can emit Approve or Reject when the host supplies an output callback.
 
 In a provider, create `src/Components/StartApp/start-app.contract.ts`:
 

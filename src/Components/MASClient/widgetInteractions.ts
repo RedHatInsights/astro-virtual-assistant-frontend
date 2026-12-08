@@ -1,11 +1,7 @@
-// Narrow compatibility contract for the forthcoming mas-client interaction API.
-// Replace with the package's exported types when that client is released.
-export interface WidgetInteraction {
-  interactionId: string;
-  revision: number;
-  status: 'pending' | 'answered' | 'expired' | 'cancelled';
-  answer?: unknown;
-}
+import type { MASClient, StoredInteractionState } from '@redhat-cloud-services/mas-client';
+
+export type WidgetInteraction = Pick<StoredInteractionState, 'interactionId' | 'revision' | 'status'> &
+  Partial<Pick<StoredInteractionState, 'answer'>>;
 
 export interface InteractiveWidget {
   key: string;
@@ -21,18 +17,7 @@ export function isTerminalTurn(status?: TurnStatus): boolean {
   return status === 'COMPLETED' || status === 'FAILED' || status === 'CANCELLED';
 }
 
-interface InteractionReply {
-  sessionId: string;
-  executionId: string;
-  interactionId: string;
-  revision: number;
-  answer: Record<string, unknown>;
-}
-
-interface InteractionClient {
-  replyToInteraction(reply: InteractionReply): Promise<{ interaction_id: string; status: WidgetInteraction['status']; revision: number }>;
-  getSessionInteractions(sessionId: string, executionId: string): Promise<unknown[]>;
-}
+type InteractionClient = Pick<MASClient, 'replyToInteraction' | 'getSessionInteractions'>;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -49,10 +34,6 @@ export function isInteraction(value: unknown): value is WidgetInteraction {
   );
 }
 
-function hasInteractionApi(client: unknown): client is InteractionClient {
-  return isRecord(client) && typeof client.replyToInteraction === 'function' && typeof client.getSessionInteractions === 'function';
-}
-
 function keyFor(sessionId: string, widget: InteractiveWidget, interactionId: string): string {
   return JSON.stringify([sessionId, widget.executionId, widget.key, interactionId]);
 }
@@ -66,7 +47,7 @@ export class WidgetInteractionController {
   private readonly listeners = new Set<() => void>();
   private readonly terminalTurns = new Set<string>();
 
-  constructor(private readonly client: unknown) {}
+  constructor(private readonly client: InteractionClient) {}
 
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);
@@ -145,7 +126,6 @@ export class WidgetInteractionController {
     this.errors.delete(key);
     this.notify();
     try {
-      if (!hasInteractionApi(this.client)) throw new Error('The MAS client does not support interaction submission yet.');
       if (this.conflicts.has(key)) {
         await this.refresh(this.client, sessionId, widget, initial, key);
         throw new Error('Interaction refreshed. Please review it before retrying.');
@@ -171,7 +151,7 @@ export class WidgetInteractionController {
         answer: result.status === 'answered' ? answer : undefined,
       });
     } catch (error) {
-      if (isRecord(error) && error.status === 409 && hasInteractionApi(this.client)) {
+      if (isRecord(error) && error.status === 409) {
         this.conflicts.add(key);
         try {
           await this.refresh(this.client, sessionId, widget, initial, key);

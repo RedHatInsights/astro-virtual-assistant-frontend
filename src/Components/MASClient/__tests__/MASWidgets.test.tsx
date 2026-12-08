@@ -482,7 +482,13 @@ it.each([undefined, null])('does not pass application output for a pending inter
   mockGetModule.mockResolvedValue(Widget);
   mockGetNamespace.mockResolvedValue({ getContract: () => ({ ...identity, outputSchema }) });
   const interactive = { ...packet, interaction: { interactionId: 'interaction', revision: 2, status: 'pending' } };
-  render(<MASWidgets widgets={[interactive]} sessionId="session" interactions={new WidgetInteractionController({})} />);
+  render(
+    <MASWidgets
+      widgets={[interactive]}
+      sessionId="session"
+      interactions={new WidgetInteractionController({ replyToInteraction: jest.fn(), getSessionInteractions: jest.fn() })}
+    />
+  );
   expect(await screen.findByText('Read only')).toBeInTheDocument();
   expect(Widget.mock.calls[0][0]).not.toHaveProperty('onOutput');
 });
@@ -495,7 +501,13 @@ it.each([undefined, 'answered', 'expired', 'cancelled'] as const)('keeps a regis
     envelope: { ...packet.envelope, widget: 'multiple-choice' },
     ...(status && { interaction: { interactionId: 'interaction', revision: 2, status, answer: { selected: 'API' } } }),
   };
-  render(<MASWidgets widgets={[card]} sessionId="session" interactions={new WidgetInteractionController({})} />);
+  render(
+    <MASWidgets
+      widgets={[card]}
+      sessionId="session"
+      interactions={new WidgetInteractionController({ replyToInteraction: jest.fn(), getSessionInteractions: jest.fn() })}
+    />
+  );
   expect(await screen.findByText('Registry read only')).toBeInTheDocument();
   expect(Widget.mock.calls[0][0]).not.toHaveProperty('onAnswer');
   if (status === 'answered') expect(screen.getByText('Response recorded: API')).toBeInTheDocument();
@@ -567,6 +579,12 @@ it.each([
   mockGetModule.mockResolvedValue(() => <span>Card</span>);
   mockGetNamespace.mockResolvedValue({ getContract: () => ({ ...contract, formatConfirmation: () => '  ' }) });
   const interactive = { ...packet, interaction: { interactionId: 'interaction', revision: 2, status: 'answered', answer } };
-  render(<MASWidgets widgets={[interactive]} sessionId="session" interactions={new WidgetInteractionController({})} />);
+  render(
+    <MASWidgets
+      widgets={[interactive]}
+      sessionId="session"
+      interactions={new WidgetInteractionController({ replyToInteraction: jest.fn(), getSessionInteractions: jest.fn() })}
+    />
+  );
   expect(await screen.findByText(expected)).toBeInTheDocument();
 });
