@@ -34,7 +34,7 @@
     "@patternfly/chatbot": "6.5.0",
     "@patternfly/patternfly": "^6.4.0",
     "@patternfly/react-core": "^6.4.0",
-    "@patternfly/react-icons": "^6.4.0",
+    "@patternfly/react-icons": "^6.7.0",
     "@redhat-cloud-services/ai-client-state": "^0.15.0",
     "@redhat-cloud-services/ai-react-state": "^0.15.0",
     "@redhat-cloud-services/arh-client": "^0.12.0",

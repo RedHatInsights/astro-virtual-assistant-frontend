@@ -66,6 +66,11 @@ describe('UniversalHeader Component', () => {
     // Should have PatternFly ChatbotHeaderMenu component
     cy.get('.pf-chatbot__menu').should('exist');
     cy.get('button.pf-chatbot__button--toggle-menu[aria-label="Chat history menu"]').should('exist');
+
+    // Uses the Red Hat UI sidebar icon instead of PatternFly's default BarsIcon
+    cy.get('button.pf-chatbot__button--toggle-menu[aria-label="Chat history menu"] svg path')
+      .should('have.attr', 'd')
+      .and('include', 'M29.5 3h-27');
   });
 
   it('should handle menu toggle click', () => {

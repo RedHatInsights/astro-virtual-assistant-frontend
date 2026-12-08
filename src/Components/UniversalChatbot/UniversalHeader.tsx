@@ -10,7 +10,7 @@ import {
 } from '@patternfly/chatbot';
 import { Button, Icon, Title } from '@patternfly/react-core';
 import React, { useContext } from 'react';
-import { CompressAltIcon, ExpandAltIcon } from '@patternfly/react-icons';
+import { CompressAltIcon, ExpandAltIcon, RhUiSidebarIcon } from '@patternfly/react-icons';
 import { UniversalChatbotContext } from './UniversalChatbotProvider';
 
 import './UniversalHeader.scss';
@@ -48,6 +48,12 @@ function UniversalHeader({
         {/* ChatbotHeaderMenu *is* the hamburger/history control (BarsIcon). */}
         <ChatbotHeaderMenu
           isCompact={isCompact}
+          // Red Hat UI sidebar icon instead of PatternFly's default BarsIcon.
+          icon={
+            <Icon size={isCompact ? 'lg' : 'xl'} isInline>
+              <RhUiSidebarIcon />
+            </Icon>
+          }
           menuAriaLabel="Chat history menu"
           aria-expanded={historyDisabled ? false : conversationsDrawerOpened}
           isAriaDisabled={historyDisabled}
