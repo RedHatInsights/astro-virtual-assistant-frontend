@@ -10,7 +10,7 @@ import {
 } from '@patternfly/chatbot';
 import { Button, Icon, Title } from '@patternfly/react-core';
 import React, { useContext } from 'react';
-import { CompressAltIcon, ExpandAltIcon, RhUiSidebarIcon } from '@patternfly/react-icons';
+import { CompressAltIcon, ExpandAltIcon, RhUiCreateNewIcon, RhUiSidebarIcon } from '@patternfly/react-icons';
 import { UniversalChatbotContext } from './UniversalChatbotProvider';
 
 import './UniversalHeader.scss';
@@ -66,7 +66,13 @@ function UniversalHeader({
           }}
         />
         <ChatbotHeaderNewChatButton
-          isCompact={isCompact}
+          isCompact={true}
+          // Red Hat UI create-new icon (pencil in square) instead of the package default.
+          icon={
+            <Icon size="lg" isInline>
+              <RhUiCreateNewIcon />
+            </Icon>
+          }
           isAriaDisabled={!!newChatDisabledReason}
           tooltipContent={newChatDisabledReason ?? 'New chat'}
           onClick={() => {
