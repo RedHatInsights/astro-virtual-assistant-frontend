@@ -56,12 +56,7 @@ function UniversalHeader({
           aria-expanded={historyDisabled ? false : conversationsDrawerOpened}
           isAriaDisabled={historyDisabled}
           tooltipContent={historyDisabled ? 'Chat history is not available for this assistant' : 'Chat history menu'}
-          onMenuToggle={() => {
-            if (historyDisabled) {
-              return;
-            }
-            setConversationsDrawerOpened((prev) => !prev);
-          }}
+          onMenuToggle={() => setConversationsDrawerOpened((prev) => !prev)}
         />
         <ChatbotHeaderNewChatButton
           isCompact={isCompact}
