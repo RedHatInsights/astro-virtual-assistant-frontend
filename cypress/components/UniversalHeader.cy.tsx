@@ -168,6 +168,8 @@ describe('UniversalHeader embedded toolbar', () => {
   });
 
   it('disables both controls without a history capability and blocks their actions', () => {
+    // Freeze timers so PF's 350ms header-menu remount can't detach the button mid-click.
+    cy.clock();
     const setConversationsDrawerOpened = cy.stub().as('setConversationsDrawerOpened');
     const onNewChat = cy.stub().as('onNewChat');
     const noCapabilityContext = { ...mockContextValue, setConversationsDrawerOpened };
@@ -191,6 +193,7 @@ describe('UniversalHeader embedded toolbar', () => {
   });
 
   it('keeps history enabled and disables new chat when the quota is breached', () => {
+    cy.clock();
     const setConversationsDrawerOpened = cy.stub().as('setConversationsDrawerOpened');
     const onNewChat = cy.stub().as('onNewChat');
     const quotaContext = { ...mockContextValue, setConversationsDrawerOpened };
