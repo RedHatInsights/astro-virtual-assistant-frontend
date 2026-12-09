@@ -45,10 +45,8 @@ function UniversalHeader({
   return (
     <ChatbotHeader className={isCompact ? 'arh__header pf-v6-u-p-sm' : 'arh__header'}>
       <ChatbotHeaderMain>
-        {/* ChatbotHeaderMenu *is* the hamburger/history control (BarsIcon). */}
         <ChatbotHeaderMenu
           isCompact={isCompact}
-          // Red Hat UI sidebar icon instead of PatternFly's default BarsIcon.
           icon={
             <Icon size={isCompact ? 'lg' : 'xl'} isInline>
               <RhUiSidebarIcon />
@@ -66,21 +64,15 @@ function UniversalHeader({
           }}
         />
         <ChatbotHeaderNewChatButton
-          isCompact={true}
-          // Red Hat UI create-new icon (pencil in square) instead of the package default.
+          isCompact={isCompact}
           icon={
-            <Icon size="lg" isInline>
+            <Icon size={isCompact ? 'lg' : 'xl'} isInline>
               <RhUiCreateNewIcon />
             </Icon>
           }
           isAriaDisabled={!!newChatDisabledReason}
           tooltipContent={newChatDisabledReason ?? 'New chat'}
-          onClick={() => {
-            if (newChatDisabledReason) {
-              return;
-            }
-            onNewChat?.();
-          }}
+          onClick={() => onNewChat?.()}
         />
 
         <ChatbotHeaderTitle>
@@ -91,7 +83,7 @@ function UniversalHeader({
       </ChatbotHeaderMain>
       <ChatbotHeaderActions>
         {currentManager?.isPreview ? <UniversalHeaderPreviewBadge /> : null}
-        {/* Fullscreen toggle stays gated on setDisplayMode; RHCLOUD-53766 will supply it for embedded mode. */}
+        {/* Fullscreen stays gated on setDisplayMode; RHCLOUD-53766 supplies it for embedded mode. */}
         {setDisplayMode && (
           <Button
             variant="plain"
@@ -107,7 +99,7 @@ function UniversalHeader({
             }
           />
         )}
-        {/* Embedded mode has no chat-level Close; the Help panel owns dismissal. */}
+        {/* Embedded has no chat-level Close; the Help panel owns dismissal. */}
         {!isEmbedded && (
           <ChatbotHeaderCloseButton
             isCompact={isCompact}

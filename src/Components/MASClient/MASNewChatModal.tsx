@@ -1,17 +1,15 @@
 import { Button, Modal, ModalBody, ModalFooter, ModalHeader } from '@patternfly/react-core';
-import { ChatbotDisplayMode } from '@patternfly/chatbot';
 import React, { useContext } from 'react';
 import { useCreateNewConversation, useIsInitializing } from '@redhat-cloud-services/ai-react-state';
 
 import { UniversalChatbotContext } from '../UniversalChatbot/UniversalChatbotProvider';
+import { useModalAppendTo } from '../UniversalChatbot/useModalAppendTo';
 
 const MASNewChatModal = () => {
-  const { rootElementRef, setConversationsDrawerOpened, showNewConversationWarning, setShowNewConversationWarning, displayMode } =
-    useContext(UniversalChatbotContext);
+  const { setConversationsDrawerOpened, showNewConversationWarning, setShowNewConversationWarning } = useContext(UniversalChatbotContext);
+  const appendTo = useModalAppendTo();
   const createNewConversation = useCreateNewConversation();
   const initializingMessages = useIsInitializing();
-  // Embedded mode lives inside the Help panel's clipping context, so escape it.
-  const appendTo = displayMode === ChatbotDisplayMode.embedded ? document.body : rootElementRef.current || document.body;
 
   async function handleNewChat() {
     if (initializingMessages) {

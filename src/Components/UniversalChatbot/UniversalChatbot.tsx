@@ -15,6 +15,19 @@ import { Models } from '../../aiClients/types';
 
 import '@patternfly/chatbot/dist/css/main.css';
 
+const NEW_CHAT_UNAVAILABLE_REASON = 'New chat is not available for this assistant.';
+const NEW_CHAT_QUOTA_REASON = 'Conversation limit reached. New chats are unavailable until the limit resets.';
+
+function getNewChatDisabledReason(isHistoryCapable: boolean, isQuotaBreached: boolean, hasNewChatPath: boolean): string | undefined {
+  if (!isHistoryCapable) {
+    return NEW_CHAT_UNAVAILABLE_REASON;
+  }
+  if (isQuotaBreached) {
+    return NEW_CHAT_QUOTA_REASON;
+  }
+  return hasNewChatPath ? undefined : NEW_CHAT_UNAVAILABLE_REASON;
+}
+
 function UniversalChatbot({ setOpen, currentModel, setCurrentModel, managers, displayMode: propDisplayMode }: ChatbotProps) {
   const [displayMode, setDisplayMode] = useState<ChatbotDisplayMode>(propDisplayMode || ChatbotDisplayMode.default);
   const effectiveDisplayMode = propDisplayMode || displayMode;
@@ -58,16 +71,9 @@ function UniversalChatbot({ setOpen, currentModel, setCurrentModel, managers, di
 
   const manager = managers?.find((m) => m.model === currentModel);
 
-  const isHistoryCapable = !!manager?.historyManagement;
   // ARH/MAS confirm through their footer modals; other managers rely on handleNewChat.
-  const hasFunctionalNewChatPath = currentModel === Models.ASK_RED_HAT || currentModel === Models.MAS || !!manager?.handleNewChat;
-  const newChatDisabledReason = !isHistoryCapable
-    ? 'New chat is not available for this assistant.'
-    : initLimitations?.reason === 'quota-breached'
-    ? 'Conversation limit reached. New chats are unavailable until the limit resets.'
-    : !hasFunctionalNewChatPath
-    ? 'New chat is not available for this assistant.'
-    : undefined;
+  const hasNewChatPath = currentModel === Models.ASK_RED_HAT || currentModel === Models.MAS || !!manager?.handleNewChat;
+  const newChatDisabledReason = getNewChatDisabledReason(!!manager?.historyManagement, initLimitations?.reason === 'quota-breached', hasNewChatPath);
 
   const newChatHandler = () => {
     if (newChatDisabledReason) {
@@ -156,8 +162,7 @@ function UniversalChatbot({ setOpen, currentModel, setCurrentModel, managers, di
           <ChatbotConversationHistoryNav
             displayMode={effectiveDisplayMode}
             isLoading={isInitializing}
-            // PF defaults embedded to an inline drawer that squeezes the chat. Overlay it
-            // (as standalone does) so history slides over the chat in the narrow Help panel.
+            // PF inlines the embedded drawer, which squeezes the narrow Help panel; overlay it like standalone.
             isInline={effectiveDisplayMode === ChatbotDisplayMode.fullscreen}
             isDrawerOpen={conversationsDrawerOpened}
             onDrawerToggle={() => setConversationsDrawerOpened((prev) => !prev)}
@@ -168,7 +173,6 @@ function UniversalChatbot({ setOpen, currentModel, setCurrentModel, managers, di
                 setConversationsDrawerOpened(false);
               }
             }}
-            // Same handler as the header New Chat button; the guard handles blocked states.
             onNewChat={newChatHandler}
             newChatButtonProps={{ isAriaDisabled: !!newChatDisabledReason }}
             conversations={conversations.map((conversation) => ({

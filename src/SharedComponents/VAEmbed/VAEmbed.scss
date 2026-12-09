@@ -1,8 +1,6 @@
-// NOTE: fec's `sassPrefix` ('.virtualAssistant') already wraps every top-level selector, so
-// writing `.virtualAssistant .va-embed` here compiles to a doubled selector that never
-// matches the single `.virtualAssistant` wrapper mounted by the Help panel. Use top-level
-// selectors (e.g. `.va-embed`) for rules that must apply there; panel sizing is handled in
-// RHCLOUD-54045.
+// fec's `sassPrefix` already wraps top-level selectors in `.virtualAssistant`, so a selector written as
+// `.virtualAssistant .va-embed` is doubled and never matches the Help panel's single wrapper.
+// Use top-level selectors (e.g. `.va-embed`) for rules that must apply there.
 .virtualAssistant .va-embed {
   // Fallback for any other prompt-suggestions instances
   .pf-chatbot__prompt-suggestions {
