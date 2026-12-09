@@ -80,6 +80,7 @@ function UniversalChatbot({ setOpen, currentModel, setCurrentModel, managers, di
     if (newChatDisabledReason) {
       return;
     }
+    // TODO: figure out nice way to handle custom conversation creation flow
     if (currentModel === Models.ASK_RED_HAT || currentModel === Models.MAS) {
       setShowNewConversationWarning(true);
     }
