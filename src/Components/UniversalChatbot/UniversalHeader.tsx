@@ -10,7 +10,7 @@ import {
 } from '@patternfly/chatbot';
 import { Button, Icon, Title } from '@patternfly/react-core';
 import React, { useContext } from 'react';
-import { CompressAltIcon, ExpandAltIcon, RhUiCreateNewIcon, RhUiSidebarIcon } from '@patternfly/react-icons';
+import { RhUiCloseIcon, RhUiCompressIcon, RhUiCreateNewIcon, RhUiExpandIcon, RhUiSidebarIcon } from '@patternfly/react-icons';
 import { UniversalChatbotContext } from './UniversalChatbotProvider';
 
 import './UniversalHeader.scss';
@@ -89,7 +89,7 @@ function UniversalHeader({
             aria-label={displayMode === ChatbotDisplayMode.default ? 'Switch chatbot to fullscreen mode' : 'Switch to default mode'}
             icon={
               <Icon color="var(--pf-t--global--icon--color--subtle)" size={isCompact ? 'lg' : 'xl'}>
-                {displayMode === ChatbotDisplayMode.default ? <ExpandAltIcon /> : <CompressAltIcon />}
+                {displayMode === ChatbotDisplayMode.default ? <RhUiExpandIcon /> : <RhUiCompressIcon />}
               </Icon>
             }
           />
@@ -98,6 +98,11 @@ function UniversalHeader({
         {!isEmbedded && (
           <ChatbotHeaderCloseButton
             isCompact={isCompact}
+            icon={
+              <Icon size={isCompact ? 'lg' : 'xl'} isInline>
+                <RhUiCloseIcon />
+              </Icon>
+            }
             aria-label="Close AI assistant"
             onClick={() => {
               setOpen(false);

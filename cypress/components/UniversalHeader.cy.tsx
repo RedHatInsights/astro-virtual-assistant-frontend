@@ -116,6 +116,10 @@ describe('UniversalHeader Component', () => {
     // Should have close button (PatternFly ChatbotHeaderCloseButton)
     cy.get('button[aria-label="Close AI assistant"]').should('exist');
 
+    // Fullscreen toggle and close use the Red Hat UI expand and close icons
+    cy.get('button[aria-label*="Switch chatbot to"] svg path').should('have.attr', 'd').and('include', 'M30 3.5V10a1 1 0 0 1-2 0V4h-6');
+    cy.get('button[aria-label="Close AI assistant"] svg path').should('have.attr', 'd').and('include', 'M28.707 27.293');
+
     // History, New Chat and Close each use the chatbot menu container class
     cy.get('.pf-chatbot__menu').should('have.length', 3);
   });
