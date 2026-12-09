@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useConversations, useInitLimitation, useIsInitializing, useSetActiveConversation } from '@redhat-cloud-services/ai-react-state';
 import { Chatbot, ChatbotConversationHistoryNav, ChatbotDisplayMode } from '@patternfly/chatbot';
+import { RhUiCreateNewIcon } from '@patternfly/react-icons';
 import useChrome from '@redhat-cloud-services/frontend-components/useChrome';
 import classnames from 'classnames';
 
@@ -174,7 +175,7 @@ function UniversalChatbot({ setOpen, currentModel, setCurrentModel, managers, di
               }
             }}
             onNewChat={newChatHandler}
-            newChatButtonProps={{ isAriaDisabled: !!newChatDisabledReason }}
+            newChatButtonProps={{ icon: <RhUiCreateNewIcon />, isAriaDisabled: !!newChatDisabledReason }}
             conversations={conversations.map((conversation) => ({
               id: conversation.id,
               text: conversation.title,

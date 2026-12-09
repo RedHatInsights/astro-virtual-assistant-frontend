@@ -100,6 +100,15 @@ describe('Embedded VA toolbar', () => {
     cy.get('.pf-chatbot__history').contains('Second conversation').should('be.visible');
   });
 
+  it('uses the create-new icon on the drawer new chat button', () => {
+    const { manager } = createManager();
+    mountEmbedded(manager);
+
+    cy.get('button[aria-label="Chat history menu"]').click();
+
+    cy.get('.pf-chatbot__history').contains('button', 'New chat').find('svg path').should('have.attr', 'd').and('include', 'M30 16v12.5');
+  });
+
   it('loads a conversation and returns to the chat when one is selected', () => {
     const { client, manager } = createManager();
     mountEmbedded(manager);
