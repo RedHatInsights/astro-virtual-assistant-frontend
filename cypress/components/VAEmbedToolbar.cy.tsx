@@ -52,7 +52,7 @@ const createManager = ({ historyManagement = true, limitation }: StubClientOptio
   };
 };
 
-const mountEmbedded = (manager: StateManagerConfiguration<IAIClient>) => {
+const mountEmbedded = (manager: StateManagerConfiguration<IAIClient>, { autoInit = true }: { autoInit?: boolean } = {}) => {
   cy.mount(
     <div className="virtualAssistant" style={{ width: 420, height: 600 }}>
       <div className="va-embed" data-testid="embed-panel" style={{ height: '100%' }}>
@@ -68,7 +68,9 @@ const mountEmbedded = (manager: StateManagerConfiguration<IAIClient>) => {
       </div>
     </div>
   );
-  cy.wrap(manager.stateManager.init());
+  if (autoInit) {
+    cy.wrap(manager.stateManager.init());
+  }
 };
 
 describe('Embedded VA toolbar', () => {
@@ -158,5 +160,52 @@ describe('Embedded VA toolbar', () => {
 
     cy.get('button[aria-label="New chat"]').click({ force: true });
     cy.get('.pf-v6-c-modal-box').should('not.exist');
+  });
+
+  it('closes the history drawer on Escape from a conversation and returns focus to the toggle', () => {
+    const { manager } = createManager();
+    mountEmbedded(manager);
+
+    cy.get('button[aria-label="Chat history menu"]').click();
+    cy.get('.pf-chatbot__history').should('have.class', 'pf-m-expanded');
+
+    cy.get('.pf-chatbot__history').contains('button', 'First conversation').focus().type('{esc}');
+
+    cy.get('.pf-chatbot__history').should('not.have.class', 'pf-m-expanded');
+    cy.get('button[aria-label="Chat history menu"]').should('have.attr', 'aria-expanded', 'false').and('have.focus');
+  });
+
+  it('closes the history drawer on Escape from the drawer close button', () => {
+    const { manager } = createManager();
+    mountEmbedded(manager);
+
+    cy.get('button[aria-label="Chat history menu"]').click();
+    cy.get('.pf-chatbot__history').find('button[aria-label*="lose"]').first().focus().type('{esc}');
+
+    cy.get('.pf-chatbot__history').should('not.have.class', 'pf-m-expanded');
+    cy.get('button[aria-label="Chat history menu"]').should('have.focus');
+  });
+
+  it('keeps new chat disabled while initialization is pending and after it reports a breached quota', () => {
+    const { client, manager } = createManager();
+    let resolveInit: (value: unknown) => void = () => undefined;
+    client.init = cy.stub().returns(
+      new Promise((resolve) => {
+        resolveInit = resolve;
+      })
+    );
+    mountEmbedded(manager, { autoInit: false });
+    cy.then(() => {
+      manager.stateManager.init();
+    });
+
+    cy.get('button[aria-label="New chat"]').should('have.attr', 'aria-disabled', 'true').click({ force: true });
+    cy.get('.pf-v6-c-modal-box').should('not.exist');
+
+    cy.then(() => resolveInit({ conversations: [], limitation: { reason: 'quota-breached' } }));
+
+    cy.get('button[aria-label="New chat"]').should('have.attr', 'aria-disabled', 'true').click({ force: true });
+    cy.get('.pf-v6-c-modal-box').should('not.exist');
+    cy.wrap(client.createNewConversation).should('not.have.been.called');
   });
 });
