@@ -5,12 +5,12 @@ import {
   ChatbotHeaderCloseButton,
   ChatbotHeaderMain,
   ChatbotHeaderMenu,
+  ChatbotHeaderNewChatButton,
   ChatbotHeaderTitle,
 } from '@patternfly/chatbot';
-import { Brand, Button, Icon, Title } from '@patternfly/react-core';
+import { Button, Icon, Title } from '@patternfly/react-core';
 import React, { useContext } from 'react';
-import { CompressAltIcon, ExpandAltIcon } from '@patternfly/react-icons';
-import ARH_ICON from '../../assets/Ask_Red_Hat_OFFICIAL-whitebackground.svg';
+import { RhUiCloseIcon, RhUiCompressIcon, RhUiCreateNewIcon, RhUiExpandIcon, RhUiSidebarIcon } from '@patternfly/react-icons';
 import { UniversalChatbotContext } from './UniversalChatbotProvider';
 
 import './UniversalHeader.scss';
@@ -24,6 +24,8 @@ function UniversalHeader({
   displayMode,
   historyManagement,
   isCompact,
+  onNewChat,
+  newChatDisabledReason,
 }: {
   scrollToBottomRef: React.RefObject<HTMLDivElement>;
   setOpen: (open: boolean) => void;
@@ -32,25 +34,48 @@ function UniversalHeader({
   conversationsDrawerOpened: boolean;
   historyManagement: boolean;
   isCompact?: boolean;
+  onNewChat?: () => void;
+  newChatDisabledReason?: string;
 }) {
   const { setConversationsDrawerOpened, managers, currentModel } = useContext(UniversalChatbotContext);
   const currentManager = managers?.find((m) => m.model === currentModel);
   const modelName = currentManager?.modelName ?? '';
+  const isEmbedded = displayMode === ChatbotDisplayMode.embedded;
+  const historyDisabled = !historyManagement;
+  const historyTooltip = historyDisabled ? 'Chat history is not available for this assistant' : 'Chat history menu';
+  const newChatTooltip = newChatDisabledReason ?? 'New chat';
   return (
     <ChatbotHeader className={isCompact ? 'arh__header pf-v6-u-p-sm' : 'arh__header'}>
       <ChatbotHeaderMain>
-        {historyManagement && (
-          <ChatbotHeaderMenu
-            isCompact={isCompact}
-            aria-expanded={conversationsDrawerOpened}
-            onMenuToggle={() => setConversationsDrawerOpened((prev) => !prev)}
-          />
-        )}
+        <ChatbotHeaderMenu
+          isCompact={isCompact}
+          icon={
+            <Icon size={isCompact ? 'lg' : 'xl'} isInline>
+              <RhUiSidebarIcon />
+            </Icon>
+          }
+          menuAriaLabel="Chat history menu"
+          aria-expanded={historyDisabled ? false : conversationsDrawerOpened}
+          isAriaDisabled={historyDisabled}
+          // PF defaults tooltip aria to 'none'; describe disabled buttons so screen readers hear the reason.
+          tooltipProps={historyDisabled ? { content: historyTooltip, aria: 'describedby' } : undefined}
+          tooltipContent={historyTooltip}
+          onMenuToggle={() => setConversationsDrawerOpened((prev) => !prev)}
+        />
+        <ChatbotHeaderNewChatButton
+          isCompact={isCompact}
+          icon={
+            <Icon size={isCompact ? 'lg' : 'xl'} isInline>
+              <RhUiCreateNewIcon />
+            </Icon>
+          }
+          isAriaDisabled={!!newChatDisabledReason}
+          tooltipProps={newChatDisabledReason ? { content: newChatTooltip, aria: 'describedby' } : undefined}
+          tooltipContent={newChatTooltip}
+          onClick={() => onNewChat?.()}
+        />
 
         <ChatbotHeaderTitle>
-          <div className="pf-v6-u-mr-md">
-            <Brand src={ARH_ICON} alt="Ask Red Hat" />
-          </div>
           <Title headingLevel="h1" size={isCompact ? 'md' : '2xl'}>
             {modelName}
           </Title>
@@ -58,6 +83,7 @@ function UniversalHeader({
       </ChatbotHeaderMain>
       <ChatbotHeaderActions>
         {currentManager?.isPreview ? <UniversalHeaderPreviewBadge /> : null}
+        {/* Fullscreen stays gated on setDisplayMode; RHCLOUD-53766 supplies it for embedded mode. */}
         {setDisplayMode && (
           <Button
             variant="plain"
@@ -68,21 +94,29 @@ function UniversalHeader({
             aria-label={displayMode === ChatbotDisplayMode.default ? 'Switch chatbot to fullscreen mode' : 'Switch to default mode'}
             icon={
               <Icon color="var(--pf-t--global--icon--color--subtle)" size={isCompact ? 'lg' : 'xl'}>
-                {displayMode === ChatbotDisplayMode.default ? <ExpandAltIcon /> : <CompressAltIcon />}
+                {displayMode === ChatbotDisplayMode.default ? <RhUiExpandIcon /> : <RhUiCompressIcon />}
               </Icon>
             }
           />
         )}
-        <ChatbotHeaderCloseButton
-          isCompact={isCompact}
-          aria-label="Close AI assistant"
-          onClick={() => {
-            setOpen(false);
-            if (scrollToBottomRef.current) {
-              scrollToBottomRef.current.scrollIntoView({ behavior: 'smooth' });
+        {/* Embedded has no chat-level Close; the Help panel owns dismissal. */}
+        {!isEmbedded && (
+          <ChatbotHeaderCloseButton
+            isCompact={isCompact}
+            icon={
+              <Icon size={isCompact ? 'lg' : 'xl'} isInline>
+                <RhUiCloseIcon />
+              </Icon>
             }
-          }}
-        />
+            aria-label="Close AI assistant"
+            onClick={() => {
+              setOpen(false);
+              if (scrollToBottomRef.current) {
+                scrollToBottomRef.current.scrollIntoView({ behavior: 'smooth' });
+              }
+            }}
+          />
+        )}
       </ChatbotHeaderActions>
     </ChatbotHeader>
   );

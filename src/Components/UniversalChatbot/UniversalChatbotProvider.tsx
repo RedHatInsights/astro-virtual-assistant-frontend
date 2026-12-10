@@ -12,6 +12,7 @@ export type UniversalChatbotContextType = {
   setShowNewConversationWarning: Dispatch<React.SetStateAction<boolean>>;
   rootElementRef: React.RefObject<HTMLDivElement>;
   managers: StateManagerConfiguration<IAIClient>[] | undefined;
+  displayMode?: ChatbotDisplayMode;
 };
 
 export type ChatbotProps = {
@@ -28,6 +29,7 @@ export const UniversalChatbotContext = React.createContext<UniversalChatbotConte
   rootElementRef: React.createRef<HTMLDivElement>(),
   setShowNewConversationWarning: () => undefined,
   managers: undefined,
+  displayMode: undefined,
 });
 
 const UniversalChatbotProvider = ({
@@ -39,6 +41,7 @@ const UniversalChatbotProvider = ({
   showNewConversationWarning,
   setShowNewConversationWarning,
   managers,
+  displayMode,
 }: PropsWithChildren<UniversalChatbotContextType>) => {
   return (
     <UniversalChatbotContext.Provider
@@ -50,6 +53,7 @@ const UniversalChatbotProvider = ({
         showNewConversationWarning,
         setShowNewConversationWarning,
         managers,
+        displayMode,
       }}
     >
       {children}

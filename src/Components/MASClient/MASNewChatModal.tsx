@@ -1,17 +1,24 @@
 import { Button, Modal, ModalBody, ModalFooter, ModalHeader } from '@patternfly/react-core';
 import React, { useContext } from 'react';
-import { useCreateNewConversation, useIsInitializing } from '@redhat-cloud-services/ai-react-state';
+import { useCreateNewConversation, useInitLimitation, useIsInitializing } from '@redhat-cloud-services/ai-react-state';
 
 import { UniversalChatbotContext } from '../UniversalChatbot/UniversalChatbotProvider';
+import { useModalAppendTo } from '../UniversalChatbot/useModalAppendTo';
 
 const MASNewChatModal = () => {
-  const { rootElementRef, setConversationsDrawerOpened, showNewConversationWarning, setShowNewConversationWarning } =
-    useContext(UniversalChatbotContext);
+  const { setConversationsDrawerOpened, showNewConversationWarning, setShowNewConversationWarning } = useContext(UniversalChatbotContext);
+  const appendTo = useModalAppendTo();
   const createNewConversation = useCreateNewConversation();
   const initializingMessages = useIsInitializing();
+  const initLimitations = useInitLimitation();
 
   async function handleNewChat() {
     if (initializingMessages) {
+      return;
+    }
+    if (initLimitations?.reason === 'quota-breached') {
+      // Quota may have been breached after the dialog opened.
+      setShowNewConversationWarning(false);
       return;
     }
     try {
@@ -25,7 +32,7 @@ const MASNewChatModal = () => {
   }
   return (
     <Modal
-      appendTo={rootElementRef.current || document.body}
+      appendTo={appendTo}
       variant="small"
       title="Start a new chat?"
       isOpen={showNewConversationWarning}

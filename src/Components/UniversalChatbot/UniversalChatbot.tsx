@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useConversations, useInitLimitation, useIsInitializing, useSetActiveConversation } from '@redhat-cloud-services/ai-react-state';
 import { Chatbot, ChatbotConversationHistoryNav, ChatbotDisplayMode } from '@patternfly/chatbot';
+import { RhUiCreateNewIcon } from '@patternfly/react-icons';
 import useChrome from '@redhat-cloud-services/frontend-components/useChrome';
 import classnames from 'classnames';
 
@@ -14,6 +15,20 @@ import UniversalAssistantSelection from './UniversalAssistantSelection';
 import { Models } from '../../aiClients/types';
 
 import '@patternfly/chatbot/dist/css/main.css';
+
+const NEW_CHAT_UNAVAILABLE_REASON = 'New chat is not available for this assistant.';
+const NEW_CHAT_QUOTA_REASON = 'Conversation limit reached. New chats are unavailable until the limit resets.';
+const NEW_CHAT_INITIALIZING_REASON = 'New chat is not available while the assistant is loading.';
+
+function getNewChatDisabledReason(isHistoryCapable: boolean, isQuotaBreached: boolean, hasNewChatPath: boolean): string | undefined {
+  if (!isHistoryCapable) {
+    return NEW_CHAT_UNAVAILABLE_REASON;
+  }
+  if (isQuotaBreached) {
+    return NEW_CHAT_QUOTA_REASON;
+  }
+  return hasNewChatPath ? undefined : NEW_CHAT_UNAVAILABLE_REASON;
+}
 
 function UniversalChatbot({ setOpen, currentModel, setCurrentModel, managers, displayMode: propDisplayMode }: ChatbotProps) {
   const [displayMode, setDisplayMode] = useState<ChatbotDisplayMode>(propDisplayMode || ChatbotDisplayMode.default);
@@ -58,12 +73,39 @@ function UniversalChatbot({ setOpen, currentModel, setCurrentModel, managers, di
 
   const manager = managers?.find((m) => m.model === currentModel);
 
+  // ARH/MAS confirm through their footer modals; other managers rely on handleNewChat.
+  const hasNewChatPath = currentModel === Models.ASK_RED_HAT || currentModel === Models.MAS || !!manager?.handleNewChat;
+  const newChatDisabledReason = isInitializing
+    ? NEW_CHAT_INITIALIZING_REASON
+    : getNewChatDisabledReason(!!manager?.historyManagement, initLimitations?.reason === 'quota-breached', hasNewChatPath);
+
+  const newChatHandler = () => {
+    if (newChatDisabledReason) {
+      return;
+    }
+    // TODO: figure out nice way to handle custom conversation creation flow
+    if (currentModel === Models.ASK_RED_HAT || currentModel === Models.MAS) {
+      setShowNewConversationWarning(true);
+    }
+    manager?.handleNewChat?.(setConversationsDrawerOpened);
+  };
+
   useEffect(() => {
     if (manager) {
       // notify any subscribed components that the manager has changed and they should re-render
       manager.stateManager.notifyAll();
     }
   }, [manager]);
+
+  // PF's default Escape handling ignores button targets, so close the embedded drawer ourselves.
+  const handleDrawerKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== 'Escape' || !conversationsDrawerOpened || effectiveDisplayMode !== ChatbotDisplayMode.embedded) {
+      return;
+    }
+    event.stopPropagation();
+    setConversationsDrawerOpened(false);
+    rootElementRef.current?.querySelector<HTMLElement>('button[aria-label="Chat history menu"]')?.focus();
+  };
 
   const FooterComponent = manager?.FooterComponent ?? UniversalFooter;
   const chatbotClassName = classnames({
@@ -79,6 +121,8 @@ function UniversalChatbot({ setOpen, currentModel, setCurrentModel, managers, di
         setOpen={setOpen}
         setDisplayMode={propDisplayMode ? undefined : setDisplayMode}
         displayMode={effectiveDisplayMode}
+        onNewChat={newChatHandler}
+        newChatDisabledReason={newChatDisabledReason}
         isCompact
       />
       <UniversalAssistantSelection />
@@ -106,9 +150,12 @@ function UniversalChatbot({ setOpen, currentModel, setCurrentModel, managers, di
         setShowNewConversationWarning={setShowNewConversationWarning}
         showNewConversationWarning={showNewConversationWarning}
         managers={managers}
+        displayMode={effectiveDisplayMode}
       >
         <div ref={rootElementRef} id="ai-chatbot" aria-label="AI Assistant Chatbot" className={chatbotClassName}>
-          <Chatbot displayMode={effectiveDisplayMode}>{drawerContent}</Chatbot>
+          <Chatbot displayMode={effectiveDisplayMode} isCompact>
+            {drawerContent}
+          </Chatbot>
         </div>
       </UniversalChatbotProvider>
     );
@@ -123,31 +170,26 @@ function UniversalChatbot({ setOpen, currentModel, setCurrentModel, managers, di
       setShowNewConversationWarning={setShowNewConversationWarning}
       showNewConversationWarning={showNewConversationWarning}
       managers={managers}
+      displayMode={effectiveDisplayMode}
     >
-      <div ref={rootElementRef} id="ai-chatbot" aria-label="AI Assistant Chatbot" className={chatbotClassName}>
+      <div ref={rootElementRef} id="ai-chatbot" aria-label="AI Assistant Chatbot" className={chatbotClassName} onKeyDown={handleDrawerKeyDown}>
         <Chatbot displayMode={effectiveDisplayMode} isCompact>
           <ChatbotConversationHistoryNav
             displayMode={effectiveDisplayMode}
             isLoading={isInitializing}
+            // PF inlines the embedded drawer, which squeezes the narrow Help panel; overlay it like standalone.
+            isInline={effectiveDisplayMode === ChatbotDisplayMode.fullscreen}
             isDrawerOpen={conversationsDrawerOpened}
             onDrawerToggle={() => setConversationsDrawerOpened((prev) => !prev)}
             setIsDrawerOpen={setConversationsDrawerOpened}
             onSelectActiveItem={(_e, conversationId) => {
               setActiveConversation(`${conversationId}`);
-              if (effectiveDisplayMode === ChatbotDisplayMode.default) {
+              if (effectiveDisplayMode !== ChatbotDisplayMode.fullscreen) {
                 setConversationsDrawerOpened(false);
               }
             }}
-            // do not allow sending new chats if quota is breached
-            onNewChat={
-              initLimitations?.reason === 'quota-breached'
-                ? undefined
-                : () => {
-                    // TODO: figure out nice way to handle custom conversation creation flow
-                    (currentModel === Models.ASK_RED_HAT || currentModel === Models.MAS) && setShowNewConversationWarning(true);
-                    manager?.handleNewChat?.(setConversationsDrawerOpened);
-                  }
-            }
+            onNewChat={newChatHandler}
+            newChatButtonProps={{ icon: <RhUiCreateNewIcon />, isAriaDisabled: !!newChatDisabledReason }}
             conversations={conversations.map((conversation) => ({
               id: conversation.id,
               text: conversation.title,
