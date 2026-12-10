@@ -1,0 +1,81 @@
+import React from 'react';
+import { render, screen } from '@testing-library/react';
+import '@testing-library/jest-dom';
+import { Message as MessageType } from '@redhat-cloud-services/ai-client-state';
+import { MASAdditionalAttributes } from '@redhat-cloud-services/mas-client';
+import MASMessageEntry from '../MASMessageEntry';
+
+jest.mock('@patternfly/chatbot', () => ({
+  Message: ({ content, deepThinking }: { content: string; deepThinking?: { toggleContent: React.ReactNode; body?: React.ReactNode } }) => (
+    <div>
+      {content}
+      {deepThinking && (
+        <div data-testid="deep-thinking">
+          <div data-testid="deep-thinking-toggle">{deepThinking.toggleContent}</div>
+          <div data-testid="deep-thinking-body">{deepThinking.body}</div>
+        </div>
+      )}
+    </div>
+  ),
+}));
+
+function botMessage(additionalAttributes?: MASAdditionalAttributes): MessageType<MASAdditionalAttributes> {
+  return {
+    id: 'message-1',
+    role: 'bot',
+    answer: 'Thinking...',
+    date: new Date(),
+    additionalAttributes,
+  };
+}
+
+describe('MASMessageEntry thinking toggle', () => {
+  it('does not render a thinking toggle without status messages', () => {
+    render(<MASMessageEntry message={botMessage({ activeAgents: [] })} avatar="avatar.png" />);
+    expect(screen.queryByTestId('deep-thinking')).not.toBeInTheDocument();
+  });
+
+  it('does not render a thinking toggle for user messages even with status messages', () => {
+    const message: MessageType<MASAdditionalAttributes> = {
+      id: 'message-user',
+      role: 'user',
+      answer: 'Hi',
+      date: new Date(),
+      additionalAttributes: { statusMessages: ['Understanding your request...'] },
+    };
+    render(<MASMessageEntry message={message} avatar="avatar.png" />);
+    expect(screen.queryByTestId('deep-thinking')).not.toBeInTheDocument();
+  });
+
+  it('shows a running "Thinking" toggle listing the status messages in order', () => {
+    render(
+      <MASMessageEntry
+        message={botMessage({
+          activeAgents: [],
+          statusMessages: ['Understanding your request...', 'Checking latest RHEL 9 CVEs and support ticket instructions...'],
+        })}
+        avatar="avatar.png"
+      />
+    );
+    expect(screen.getByTestId('deep-thinking-toggle')).toHaveTextContent('Thinking');
+    const body = screen.getByTestId('deep-thinking-body');
+    expect(body).toHaveTextContent('Understanding your request...');
+    expect(body).toHaveTextContent('Checking latest RHEL 9 CVEs and support ticket instructions...');
+    expect(body.querySelector('.mas-thinking__divider')).toBeInTheDocument();
+    expect(body.querySelectorAll('.mas-thinking__messages p')).toHaveLength(2);
+  });
+
+  it('switches the toggle to "Finished thinking" once the turn reaches a terminal status', () => {
+    render(
+      <MASMessageEntry
+        message={botMessage({
+          activeAgents: [],
+          status: 'COMPLETED',
+          statusMessages: ['Understanding your request...'],
+        })}
+        avatar="avatar.png"
+      />
+    );
+    expect(screen.getByTestId('deep-thinking-toggle')).toHaveTextContent('Finished thinking');
+  });
+});
