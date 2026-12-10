@@ -18,6 +18,7 @@ import '@patternfly/chatbot/dist/css/main.css';
 
 const NEW_CHAT_UNAVAILABLE_REASON = 'New chat is not available for this assistant.';
 const NEW_CHAT_QUOTA_REASON = 'Conversation limit reached. New chats are unavailable until the limit resets.';
+const NEW_CHAT_INITIALIZING_REASON = 'New chat is not available while the assistant is loading.';
 
 function getNewChatDisabledReason(isHistoryCapable: boolean, isQuotaBreached: boolean, hasNewChatPath: boolean): string | undefined {
   if (!isHistoryCapable) {
@@ -74,7 +75,9 @@ function UniversalChatbot({ setOpen, currentModel, setCurrentModel, managers, di
 
   // ARH/MAS confirm through their footer modals; other managers rely on handleNewChat.
   const hasNewChatPath = currentModel === Models.ASK_RED_HAT || currentModel === Models.MAS || !!manager?.handleNewChat;
-  const newChatDisabledReason = getNewChatDisabledReason(!!manager?.historyManagement, initLimitations?.reason === 'quota-breached', hasNewChatPath);
+  const newChatDisabledReason = isInitializing
+    ? NEW_CHAT_INITIALIZING_REASON
+    : getNewChatDisabledReason(!!manager?.historyManagement, initLimitations?.reason === 'quota-breached', hasNewChatPath);
 
   const newChatHandler = () => {
     if (newChatDisabledReason) {
@@ -93,6 +96,16 @@ function UniversalChatbot({ setOpen, currentModel, setCurrentModel, managers, di
       manager.stateManager.notifyAll();
     }
   }, [manager]);
+
+  // PF's default Escape handling ignores button targets, so close the embedded drawer ourselves.
+  const handleDrawerKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== 'Escape' || !conversationsDrawerOpened || effectiveDisplayMode !== ChatbotDisplayMode.embedded) {
+      return;
+    }
+    event.stopPropagation();
+    setConversationsDrawerOpened(false);
+    rootElementRef.current?.querySelector<HTMLElement>('button[aria-label="Chat history menu"]')?.focus();
+  };
 
   const FooterComponent = manager?.FooterComponent ?? UniversalFooter;
   const chatbotClassName = classnames({
@@ -159,7 +172,7 @@ function UniversalChatbot({ setOpen, currentModel, setCurrentModel, managers, di
       managers={managers}
       displayMode={effectiveDisplayMode}
     >
-      <div ref={rootElementRef} id="ai-chatbot" aria-label="AI Assistant Chatbot" className={chatbotClassName}>
+      <div ref={rootElementRef} id="ai-chatbot" aria-label="AI Assistant Chatbot" className={chatbotClassName} onKeyDown={handleDrawerKeyDown}>
         <Chatbot displayMode={effectiveDisplayMode} isCompact>
           <ChatbotConversationHistoryNav
             displayMode={effectiveDisplayMode}

@@ -42,6 +42,8 @@ function UniversalHeader({
   const modelName = currentManager?.modelName ?? '';
   const isEmbedded = displayMode === ChatbotDisplayMode.embedded;
   const historyDisabled = !historyManagement;
+  const historyTooltip = historyDisabled ? 'Chat history is not available for this assistant' : 'Chat history menu';
+  const newChatTooltip = newChatDisabledReason ?? 'New chat';
   return (
     <ChatbotHeader className={isCompact ? 'arh__header pf-v6-u-p-sm' : 'arh__header'}>
       <ChatbotHeaderMain>
@@ -55,7 +57,9 @@ function UniversalHeader({
           menuAriaLabel="Chat history menu"
           aria-expanded={historyDisabled ? false : conversationsDrawerOpened}
           isAriaDisabled={historyDisabled}
-          tooltipContent={historyDisabled ? 'Chat history is not available for this assistant' : 'Chat history menu'}
+          // PF defaults tooltip aria to 'none'; describe disabled buttons so screen readers hear the reason.
+          tooltipProps={historyDisabled ? { content: historyTooltip, aria: 'describedby' } : undefined}
+          tooltipContent={historyTooltip}
           onMenuToggle={() => setConversationsDrawerOpened((prev) => !prev)}
         />
         <ChatbotHeaderNewChatButton
@@ -66,7 +70,8 @@ function UniversalHeader({
             </Icon>
           }
           isAriaDisabled={!!newChatDisabledReason}
-          tooltipContent={newChatDisabledReason ?? 'New chat'}
+          tooltipProps={newChatDisabledReason ? { content: newChatTooltip, aria: 'describedby' } : undefined}
+          tooltipContent={newChatTooltip}
           onClick={() => onNewChat?.()}
         />
 

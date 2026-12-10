@@ -248,4 +248,29 @@ describe('UniversalHeader embedded toolbar', () => {
     cy.get('.pf-v6-c-tooltip').should('contain.text', 'Conversation limit reached');
     cy.get('button[aria-label="New chat"]').blur();
   });
+
+  it('associates the disabled reason with each disabled control for screen readers', () => {
+    cy.mount(
+      <TestWrapper>
+        <UniversalHeader
+          {...embeddedProps}
+          historyManagement={false}
+          newChatDisabledReason="New chat is not available for this assistant."
+          onNewChat={cy.stub()}
+        />
+      </TestWrapper>
+    );
+
+    // The tooltip (and its description link) is rendered while the trigger is focused.
+    cy.get('button[aria-label="New chat"]').focus();
+    cy.get('button[aria-label="New chat"]').invoke('attr', 'aria-describedby').should('be.a', 'string');
+    cy.get('.pf-v6-c-tooltip').should('contain.text', 'New chat is not available for this assistant.');
+    cy.get('button[aria-label="New chat"]').blur();
+
+    // PF's history toggle renders without its tooltip for ~350ms after mount (drawer animation).
+    cy.wait(400);
+    cy.get('button[aria-label="Chat history menu"]').focus();
+    cy.get('.pf-v6-c-tooltip').should('contain.text', 'Chat history is not available for this assistant');
+    cy.get('button[aria-label="Chat history menu"]').invoke('attr', 'aria-describedby').should('be.a', 'string');
+  });
 });
