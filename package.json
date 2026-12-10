@@ -25,6 +25,7 @@
     "test:watch": "jest --watch",
     "test:coverage": "jest --coverage",
     "test:playwright": "playwright test",
+    "typecheck": "tsc --noEmit",
     "postinstall": "ts-patch install && rimraf .cache",
     "verify": "npm-run-all build lint",
     "static": "fec static --port=8004"
@@ -40,7 +41,7 @@
     "@redhat-cloud-services/frontend-components": "^7.0.26",
     "@redhat-cloud-services/frontend-components-utilities": "^7.0.22",
     "@redhat-cloud-services/lightspeed-client": "^0.15.0",
-    "@redhat-cloud-services/mas-client": "^0.1.2",
+    "@redhat-cloud-services/mas-client": "^0.3.2",
     "@redhat-cloud-services/rhel-lightspeed-client": "^0.3.0",
     "@scalprum/core": "^0.9.0",
     "@scalprum/react-core": "^0.11.1",
