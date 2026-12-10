@@ -10,6 +10,7 @@ import { createMasFetch } from './masAuthFetch';
 import MASFooter from '../Components/MASClient/MASFooter';
 import MASMessageEntry from '../Components/MASClient/MASMessageEntry';
 import { WidgetInteractionController } from '../Components/MASClient/widgetInteractions';
+import { installResponseTiming } from '../Components/MASClient/responseTiming';
 
 const MAS_BLUEPRINT_ID = '8586bdba-b7b6-45b5-bed8-55eccea43879';
 
@@ -65,6 +66,7 @@ function useMasClient(): UseManagerHook {
       fetchFunction: createMasFetch({ baseUrl, chrome }),
     });
     const stateManager = createClientStateManager(client);
+    installResponseTiming(stateManager, client);
     const interactions = new WidgetInteractionController(client);
     const MessageEntry: typeof MASMessageEntry = (props) => React.createElement(MASMessageEntry, { ...props, interactions });
 
