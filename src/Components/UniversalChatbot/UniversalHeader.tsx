@@ -20,7 +20,8 @@ function UniversalHeader({
   scrollToBottomRef,
   conversationsDrawerOpened,
   setOpen,
-  setDisplayMode,
+  onToggleFullscreen,
+  showClose = true,
   displayMode,
   historyManagement,
   isCompact,
@@ -29,7 +30,10 @@ function UniversalHeader({
 }: {
   scrollToBottomRef: React.RefObject<HTMLDivElement>;
   setOpen: (open: boolean) => void;
-  setDisplayMode?: React.Dispatch<React.SetStateAction<ChatbotDisplayMode>>;
+  /** Enters fullscreen, or restores the base mode when already fullscreen. The toggle is hidden when omitted. */
+  onToggleFullscreen?: () => void;
+  /** Whether the Close control is rendered outside embedded mode. Defaults to true. */
+  showClose?: boolean;
   displayMode: ChatbotDisplayMode;
   conversationsDrawerOpened: boolean;
   historyManagement: boolean;
@@ -41,9 +45,11 @@ function UniversalHeader({
   const currentManager = managers?.find((m) => m.model === currentModel);
   const modelName = currentManager?.modelName ?? '';
   const isEmbedded = displayMode === ChatbotDisplayMode.embedded;
+  const isFullscreen = displayMode === ChatbotDisplayMode.fullscreen;
   const historyDisabled = !historyManagement;
   const historyTooltip = historyDisabled ? 'Chat history is not available for this assistant' : 'Chat history menu';
   const newChatTooltip = newChatDisabledReason ?? 'New chat';
+  const fullscreenLabel = isFullscreen ? 'Switch to default mode' : 'Switch chatbot to fullscreen mode';
   return (
     <ChatbotHeader className={isCompact ? 'arh__header pf-v6-u-p-sm' : 'arh__header'}>
       <ChatbotHeaderMain>
@@ -83,24 +89,22 @@ function UniversalHeader({
       </ChatbotHeaderMain>
       <ChatbotHeaderActions>
         {currentManager?.isPreview ? <UniversalHeaderPreviewBadge /> : null}
-        {/* Fullscreen stays gated on setDisplayMode; RHCLOUD-53766 supplies it for embedded mode. */}
-        {setDisplayMode && (
+        {/* Fullscreen toggle switches between the base mode and fullscreen (RHCLOUD-53766). */}
+        {onToggleFullscreen && (
           <Button
             variant="plain"
             className={isCompact ? 'pf-chatbot__button--toggle-menu pf-m-compact' : 'pf-chatbot__button--toggle-menu'}
-            onClick={() => {
-              setDisplayMode((prev) => (prev === ChatbotDisplayMode.default ? ChatbotDisplayMode.fullscreen : ChatbotDisplayMode.default));
-            }}
-            aria-label={displayMode === ChatbotDisplayMode.default ? 'Switch chatbot to fullscreen mode' : 'Switch to default mode'}
+            onClick={onToggleFullscreen}
+            aria-label={fullscreenLabel}
             icon={
               <Icon color="var(--pf-t--global--icon--color--subtle)" size={isCompact ? 'lg' : 'xl'}>
-                {displayMode === ChatbotDisplayMode.default ? <RhUiExpandIcon /> : <RhUiCompressIcon />}
+                {isFullscreen ? <RhUiCompressIcon /> : <RhUiExpandIcon />}
               </Icon>
             }
           />
         )}
         {/* Embedded has no chat-level Close; the Help panel owns dismissal. */}
-        {!isEmbedded && (
+        {!isEmbedded && showClose && (
           <ChatbotHeaderCloseButton
             isCompact={isCompact}
             icon={

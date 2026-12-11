@@ -30,9 +30,23 @@ function getNewChatDisabledReason(isHistoryCapable: boolean, isQuotaBreached: bo
   return hasNewChatPath ? undefined : NEW_CHAT_UNAVAILABLE_REASON;
 }
 
-function UniversalChatbot({ setOpen, currentModel, setCurrentModel, managers, displayMode: propDisplayMode }: ChatbotProps) {
-  const [displayMode, setDisplayMode] = useState<ChatbotDisplayMode>(propDisplayMode || ChatbotDisplayMode.default);
-  const effectiveDisplayMode = propDisplayMode || displayMode;
+function UniversalChatbot({
+  setOpen,
+  currentModel,
+  setCurrentModel,
+  managers,
+  displayMode: propDisplayMode,
+  isFullscreen: controlledFullscreen,
+  onFullscreenChange,
+  showCloseButton = true,
+}: ChatbotProps) {
+  // The prop is the base mode; the header toggle switches between it and fullscreen.
+  // A host (VAEmbed) may own the fullscreen state; otherwise it is local.
+  const baseDisplayMode = propDisplayMode ?? ChatbotDisplayMode.default;
+  const [localFullscreen, setLocalFullscreen] = useState(false);
+  const isFullscreen = onFullscreenChange ? !!controlledFullscreen : localFullscreen;
+  const setFullscreen = onFullscreenChange ?? setLocalFullscreen;
+  const effectiveDisplayMode = isFullscreen ? ChatbotDisplayMode.fullscreen : baseDisplayMode;
   const [isBannerOpen, setIsBannerOpen] = useState(true);
   const [username, setUsername] = useState('');
   const [avatar, setAvatar] = useState(emptyAvatar);
@@ -97,6 +111,16 @@ function UniversalChatbot({ setOpen, currentModel, setCurrentModel, managers, di
     }
   }, [manager]);
 
+  // Announce mode changes for screen readers.
+  const [modeAnnouncement, setModeAnnouncement] = useState('');
+  const previousFullscreen = useRef(isFullscreen);
+  useEffect(() => {
+    if (previousFullscreen.current !== isFullscreen) {
+      previousFullscreen.current = isFullscreen;
+      setModeAnnouncement(isFullscreen ? 'Assistant expanded to fullscreen' : 'Assistant restored');
+    }
+  }, [isFullscreen]);
+
   // PF's default Escape handling ignores button targets, so close the embedded drawer ourselves.
   const handleDrawerKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
     if (event.key !== 'Escape' || !conversationsDrawerOpened || effectiveDisplayMode !== ChatbotDisplayMode.embedded) {
@@ -118,8 +142,13 @@ function UniversalChatbot({ setOpen, currentModel, setCurrentModel, managers, di
         historyManagement={!!manager?.historyManagement}
         conversationsDrawerOpened={conversationsDrawerOpened}
         scrollToBottomRef={scrollToBottomRef}
-        setOpen={setOpen}
-        setDisplayMode={propDisplayMode ? undefined : setDisplayMode}
+        setOpen={() => {
+          // Leave fullscreen first so a host that keeps the chat mounted doesn't leave it over the page.
+          setFullscreen(false);
+          setOpen(false);
+        }}
+        onToggleFullscreen={() => setFullscreen(!isFullscreen)}
+        showClose={showCloseButton}
         displayMode={effectiveDisplayMode}
         onNewChat={newChatHandler}
         newChatDisabledReason={newChatDisabledReason}
@@ -140,6 +169,17 @@ function UniversalChatbot({ setOpen, currentModel, setCurrentModel, managers, di
     </>
   );
 
+  const renderChatbot = (content: React.ReactNode) => (
+    <div ref={rootElementRef} id="ai-chatbot" aria-label="AI Assistant Chatbot" className={chatbotClassName} onKeyDown={handleDrawerKeyDown}>
+      <Chatbot displayMode={effectiveDisplayMode} isCompact>
+        {content}
+      </Chatbot>
+      <div className="pf-v6-screen-reader" role="status" aria-live="polite">
+        {modeAnnouncement}
+      </div>
+    </div>
+  );
+
   if (!manager?.historyManagement) {
     return (
       <UniversalChatbotProvider
@@ -152,11 +192,7 @@ function UniversalChatbot({ setOpen, currentModel, setCurrentModel, managers, di
         managers={managers}
         displayMode={effectiveDisplayMode}
       >
-        <div ref={rootElementRef} id="ai-chatbot" aria-label="AI Assistant Chatbot" className={chatbotClassName}>
-          <Chatbot displayMode={effectiveDisplayMode} isCompact>
-            {drawerContent}
-          </Chatbot>
-        </div>
+        {renderChatbot(drawerContent)}
       </UniversalChatbotProvider>
     );
   }
@@ -172,33 +208,31 @@ function UniversalChatbot({ setOpen, currentModel, setCurrentModel, managers, di
       managers={managers}
       displayMode={effectiveDisplayMode}
     >
-      <div ref={rootElementRef} id="ai-chatbot" aria-label="AI Assistant Chatbot" className={chatbotClassName} onKeyDown={handleDrawerKeyDown}>
-        <Chatbot displayMode={effectiveDisplayMode} isCompact>
-          <ChatbotConversationHistoryNav
-            displayMode={effectiveDisplayMode}
-            isLoading={isInitializing}
-            // PF inlines the embedded drawer, which squeezes the narrow Help panel; overlay it like standalone.
-            isInline={effectiveDisplayMode === ChatbotDisplayMode.fullscreen}
-            isDrawerOpen={conversationsDrawerOpened}
-            onDrawerToggle={() => setConversationsDrawerOpened((prev) => !prev)}
-            setIsDrawerOpen={setConversationsDrawerOpened}
-            onSelectActiveItem={(_e, conversationId) => {
-              setActiveConversation(`${conversationId}`);
-              if (effectiveDisplayMode !== ChatbotDisplayMode.fullscreen) {
-                setConversationsDrawerOpened(false);
-              }
-            }}
-            onNewChat={newChatHandler}
-            newChatButtonProps={{ icon: <RhUiCreateNewIcon />, isAriaDisabled: !!newChatDisabledReason }}
-            conversations={conversations.map((conversation) => ({
-              id: conversation.id,
-              text: conversation.title,
-            }))}
-            drawerContent={drawerContent}
-            isCompact
-          />
-        </Chatbot>
-      </div>
+      {renderChatbot(
+        <ChatbotConversationHistoryNav
+          displayMode={effectiveDisplayMode}
+          isLoading={isInitializing}
+          // Overlay history instead of squeezing the chat in the narrow Help panel.
+          isInline={effectiveDisplayMode === ChatbotDisplayMode.fullscreen}
+          isDrawerOpen={conversationsDrawerOpened}
+          onDrawerToggle={() => setConversationsDrawerOpened((prev) => !prev)}
+          setIsDrawerOpen={setConversationsDrawerOpened}
+          onSelectActiveItem={(_e, conversationId) => {
+            setActiveConversation(`${conversationId}`);
+            if (effectiveDisplayMode !== ChatbotDisplayMode.fullscreen) {
+              setConversationsDrawerOpened(false);
+            }
+          }}
+          onNewChat={newChatHandler}
+          newChatButtonProps={{ icon: <RhUiCreateNewIcon />, isAriaDisabled: !!newChatDisabledReason }}
+          conversations={conversations.map((conversation) => ({
+            id: conversation.id,
+            text: conversation.title,
+          }))}
+          drawerContent={drawerContent}
+          isCompact
+        />
+      )}
     </UniversalChatbotProvider>
   );
 }
