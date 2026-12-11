@@ -55,13 +55,13 @@ function MyComponent() {
 
 | Prop | Type | Default | Description |
 |------|------|---------|-------------|
-| `onClose` | `() => void` | `undefined` | Optional callback function called when the virtual assistant should be closed |
+| `onClose` | `() => void` | `undefined` | Called when the user presses Close in fullscreen. Embedded mode has no chat-level Close (the host panel owns dismissal). Without it, fullscreen shows Restore only. |
 | `className` | `string` | `undefined` | Additional CSS class name for custom styling |
 
 ## Features
 
 - **Embedded Display Mode**: Uses PatternFly's `ChatbotDisplayMode.embedded` for inline rendering
-- **No Fullscreen Toggle**: Fullscreen mode is disabled since it doesn't make sense for embedded contexts
+- **Fullscreen**: The header toggle expands the chat to fill the viewport and restores it to the embedded panel. It is one React tree the whole time: the draft, conversation and in-flight response are preserved (the chat's DOM node is moved to `document.body` rather than remounted). Focus is kept across the move. Fullscreen is not modal, same as the standalone assistant. See `FullscreenHost.tsx`.
 - **Inline Rendering**: Renders within the normal component tree, not as a portal
 - **Custom Styling**: Accepts `className` prop for custom styling
 - **Error Handling**: Shows user-friendly error messages if initialization fails
@@ -70,6 +70,7 @@ function MyComponent() {
 ## CSS Classes
 
 - `.va-embed` - Main container class
+- `.va-embed--fullscreen` - Added to `.va-embed` while fullscreen; makes it a fixed, viewport-sized layer (`z-index: 9990`)
 - `.va-embed-error` - Error state styling (red text, centered, with padding)
 
 ## Comparison with AstroVirtualAssistant
@@ -78,7 +79,7 @@ function MyComponent() {
 |---------|----------------------|---------|
 | **Rendering** | Portal to `document.body` | Inline in component tree |
 | **Position** | Fixed (bottom-right overlay) | Flexible (within parent) |
-| **Display Mode** | Default/Fullscreen toggle | Embedded only |
+| **Display Mode** | Default/Fullscreen toggle | Embedded, with a Fullscreen toggle (moves to `document.body` while fullscreen) |
 | **Use Case** | Global floating assistant | Embedded in panels/sidebars |
 | **Trigger** | Chat badge click | Always visible when mounted |
 

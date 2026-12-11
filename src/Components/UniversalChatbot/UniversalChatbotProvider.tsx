@@ -17,8 +17,14 @@ export type UniversalChatbotContextType = {
 
 export type ChatbotProps = {
   setOpen: (isOpen: boolean) => void;
-  /** When provided, displayMode is controlled externally and fullscreen toggle is hidden */
+  /** Base display mode (e.g. embedded in the Help panel); the header toggle switches to fullscreen and back to this mode. */
   displayMode?: ChatbotDisplayMode;
+  /** Controlled fullscreen state. Only used together with `onFullscreenChange`; otherwise the chatbot keeps its own. */
+  isFullscreen?: boolean;
+  /** Lets a host own fullscreen state (and where the chat is mounted) so toggling does not remount the chat. */
+  onFullscreenChange?: (isFullscreen: boolean) => void;
+  /** Whether fullscreen shows a Close control. Defaults to true; VAEmbed hides it when the host gave no `onClose`. */
+  showCloseButton?: boolean;
 } & Pick<UniversalChatbotContextType, 'currentModel' | 'managers' | 'setCurrentModel'>;
 
 export const UniversalChatbotContext = React.createContext<UniversalChatbotContextType>({

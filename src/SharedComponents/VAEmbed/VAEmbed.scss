@@ -30,3 +30,11 @@
   text-align: center;
   color: var(--pf-global--danger-color--100);
 }
+
+// Fullscreen layer. PF's `.pf-chatbot--fullscreen` already sizes the chat; this adds the fixed layer and
+// z-index that the standalone launcher gets from `.astro-wrapper-stack`.
+.va-embed.va-embed--fullscreen {
+  position: fixed;
+  height: auto;
+  z-index: 9990; // same as `.astro-wrapper-stack`
+}

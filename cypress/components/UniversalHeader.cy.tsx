@@ -9,7 +9,7 @@ describe('UniversalHeader Component', () => {
     scrollToBottomRef: { current: null } as React.RefObject<HTMLDivElement>,
     conversationsDrawerOpened: false,
     setOpen: () => {},
-    setDisplayMode: () => {},
+    onToggleFullscreen: () => {},
     displayMode: ChatbotDisplayMode.default,
     historyManagement: true,
   };
@@ -118,7 +118,7 @@ describe('UniversalHeader embedded toolbar', () => {
     scrollToBottomRef: { current: null } as React.RefObject<HTMLDivElement>,
     conversationsDrawerOpened: false,
     setOpen: () => {},
-    setDisplayMode: undefined,
+    onToggleFullscreen: () => {},
     displayMode: ChatbotDisplayMode.embedded,
     historyManagement: true,
     isCompact: true,
@@ -151,7 +151,7 @@ describe('UniversalHeader embedded toolbar', () => {
     <UniversalChatbotContext.Provider value={mockContextValue}>{children}</UniversalChatbotContext.Provider>
   );
 
-  it('shows history and new chat, without close or fullscreen controls', () => {
+  it('shows history, new chat and the fullscreen toggle, without a chat-level close', () => {
     const onNewChat = cy.stub().as('onNewChat');
     cy.mount(
       <TestWrapper>
@@ -162,9 +162,9 @@ describe('UniversalHeader embedded toolbar', () => {
     cy.get('button[aria-label="Chat history menu"]').should('exist').and('not.have.attr', 'aria-disabled', 'true');
     cy.get('button[aria-label="New chat"]').should('exist').and('not.have.attr', 'aria-disabled', 'true');
 
-    // Embedded mode has no chat-level dismissal or fullscreen toggle
+    // Embedded mode has no chat-level dismissal; fullscreen is reached from the header toggle
     cy.get('button[aria-label="Close AI assistant"]').should('not.exist');
-    cy.get('button[aria-label*="Switch chatbot to"]').should('not.exist');
+    cy.get('button[aria-label="Switch chatbot to fullscreen mode"]').should('exist');
   });
 
   // The history toggle is not clicked in these two tests: PF's ChatbotHeaderMenu swaps its DOM node right after
@@ -225,7 +225,7 @@ describe('UniversalHeader embedded toolbar', () => {
   it('keeps the close and fullscreen controls in standalone', () => {
     cy.mount(
       <TestWrapper>
-        <UniversalHeader {...embeddedProps} displayMode={ChatbotDisplayMode.default} setDisplayMode={() => {}} />
+        <UniversalHeader {...embeddedProps} displayMode={ChatbotDisplayMode.default} />
       </TestWrapper>
     );
 
