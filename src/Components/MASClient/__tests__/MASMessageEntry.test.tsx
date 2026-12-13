@@ -5,10 +5,24 @@ import { Message as MessageType } from '@redhat-cloud-services/ai-client-state';
 import { MASAdditionalAttributes } from '@redhat-cloud-services/mas-client';
 import MASMessageEntry from '../MASMessageEntry';
 
+jest.mock('../MASWidgets', () => ({
+  MASWidgets: ({ widgets }: { widgets: unknown }) => (Array.isArray(widgets) && widgets.length > 0 ? <div data-testid="widgets">widgets</div> : null),
+}));
+
 jest.mock('@patternfly/chatbot', () => ({
-  Message: ({ content, deepThinking }: { content: string; deepThinking?: { toggleContent: React.ReactNode; body?: React.ReactNode } }) => (
+  Message: ({
+    content,
+    deepThinking,
+    extraContent,
+  }: {
+    content: string;
+    deepThinking?: { toggleContent: React.ReactNode; body?: React.ReactNode };
+    extraContent?: { beforeMainContent?: React.ReactNode; afterMainContent?: React.ReactNode };
+  }) => (
     <div>
+      {extraContent?.beforeMainContent && <div data-testid="before-main">{extraContent.beforeMainContent}</div>}
       {content}
+      {extraContent?.afterMainContent && <div data-testid="after-main">{extraContent.afterMainContent}</div>}
       {deepThinking && (
         <div data-testid="deep-thinking">
           <div data-testid="deep-thinking-toggle">{deepThinking.toggleContent}</div>
@@ -90,5 +104,28 @@ describe('MASMessageEntry thinking toggle', () => {
       />
     );
     expect(screen.getByTestId('deep-thinking-toggle')).toHaveTextContent('Finished thinking');
+  });
+});
+
+describe('MASMessageEntry widget placement', () => {
+  const widgets = [{ key: 'w1', executionId: 'e1', envelope: { widget: 'x', schemaVersion: '1', input: {} } }];
+
+  it('places widgets in beforeMainContent (above answer) when the turn is complete', () => {
+    render(<MASMessageEntry message={botMessage({ activeAgents: [], widgets, status: 'COMPLETED' })} avatar="avatar.png" />);
+    expect(screen.getByTestId('before-main')).toBeInTheDocument();
+    expect(screen.queryByTestId('after-main')).not.toBeInTheDocument();
+  });
+
+  it('places widgets in afterMainContent (below spinner) while streaming', () => {
+    const streamingMessage: MessageType<MASAdditionalAttributes> = {
+      id: 'msg-streaming',
+      role: 'bot',
+      answer: '', // empty answer triggers isStreaming = true
+      date: new Date(),
+      additionalAttributes: { activeAgents: [], widgets },
+    };
+    render(<MASMessageEntry message={streamingMessage} avatar="avatar.png" />);
+    expect(screen.getByTestId('after-main')).toBeInTheDocument();
+    expect(screen.queryByTestId('before-main')).not.toBeInTheDocument();
   });
 });

@@ -62,14 +62,28 @@ function MASMessageEntry({
         extraContent={
           message.role === 'bot'
             ? {
-                afterMainContent: (
+                // While streaming the bot answer is empty and PF renders a
+                // loading spinner — beforeMainContent is not rendered during
+                // that phase, so keep widgets in afterMainContent (below the
+                // spinner). Once the answer arrives, move widgets into
+                // beforeMainContent so they appear above the final answer text,
+                // matching the layout: user question → widgets → final answer.
+                beforeMainContent: !isStreaming ? (
                   <MASWidgets
                     widgets={message.additionalAttributes?.widgets}
                     sessionId={conversationId}
                     interactions={interactions}
                     turnStatus={message.additionalAttributes?.status}
                   />
-                ),
+                ) : undefined,
+                afterMainContent: isStreaming ? (
+                  <MASWidgets
+                    widgets={message.additionalAttributes?.widgets}
+                    sessionId={conversationId}
+                    interactions={interactions}
+                    turnStatus={message.additionalAttributes?.status}
+                  />
+                ) : undefined,
               }
             : undefined
         }
