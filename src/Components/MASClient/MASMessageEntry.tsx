@@ -37,12 +37,14 @@ function MASMessageEntry({
   isCompact,
   conversationId,
   interactions,
+  isLastMessage,
 }: {
   message: MessageType<MASAdditionalAttributes & { widgets?: unknown }>;
   avatar: string;
   isCompact?: boolean;
   conversationId?: string;
   interactions?: WidgetInteractionController;
+  isLastMessage?: boolean;
 }) {
   const messageDate = message.date ? `${message.date.toLocaleDateString()} ${message.date.toLocaleTimeString()}` : '';
   const isStreaming = message.role === 'bot' && message.answer === '';
@@ -56,7 +58,7 @@ function MASMessageEntry({
         role={message.role}
         avatar={message.role === 'user' ? avatar : MAS_BOT_ICON}
         content={message.answer}
-        deepThinking={thinkingProps(message)}
+        deepThinking={isLastMessage ? thinkingProps(message) : undefined}
         extraContent={
           message.role === 'bot'
             ? {

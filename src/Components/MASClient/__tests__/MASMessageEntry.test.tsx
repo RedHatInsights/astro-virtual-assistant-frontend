@@ -47,7 +47,18 @@ describe('MASMessageEntry thinking toggle', () => {
     expect(screen.queryByTestId('deep-thinking')).not.toBeInTheDocument();
   });
 
-  it('shows a running "Thinking" toggle listing the status messages in order', () => {
+  it('does not render a thinking toggle when isLastMessage is false, even with status messages', () => {
+    render(
+      <MASMessageEntry
+        message={botMessage({ activeAgents: [], statusMessages: ['Understanding your request...'] })}
+        avatar="avatar.png"
+        isLastMessage={false}
+      />
+    );
+    expect(screen.queryByTestId('deep-thinking')).not.toBeInTheDocument();
+  });
+
+  it('shows a running "Thinking" toggle listing the status messages in order when isLastMessage is true', () => {
     render(
       <MASMessageEntry
         message={botMessage({
@@ -55,6 +66,7 @@ describe('MASMessageEntry thinking toggle', () => {
           statusMessages: ['Understanding your request...', 'Checking latest RHEL 9 CVEs and support ticket instructions...'],
         })}
         avatar="avatar.png"
+        isLastMessage={true}
       />
     );
     expect(screen.getByTestId('deep-thinking-toggle')).toHaveTextContent('Thinking');
@@ -74,6 +86,7 @@ describe('MASMessageEntry thinking toggle', () => {
           statusMessages: ['Understanding your request...'],
         })}
         avatar="avatar.png"
+        isLastMessage={true}
       />
     );
     expect(screen.getByTestId('deep-thinking-toggle')).toHaveTextContent('Finished thinking');
