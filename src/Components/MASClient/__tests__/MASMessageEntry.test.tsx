@@ -10,6 +10,13 @@ jest.mock('../MASWidgets', () => ({
 }));
 
 jest.mock('@patternfly/chatbot', () => ({
+  // DeepThinking is used directly in beforeMainContent for completed turns.
+  DeepThinking: ({ toggleContent, body }: { toggleContent: React.ReactNode; body?: React.ReactNode }) => (
+    <div data-testid="deep-thinking">
+      <div data-testid="deep-thinking-toggle">{toggleContent}</div>
+      <div data-testid="deep-thinking-body">{body}</div>
+    </div>
+  ),
   Message: ({
     content,
     deepThinking,
@@ -24,7 +31,7 @@ jest.mock('@patternfly/chatbot', () => ({
       {content}
       {extraContent?.afterMainContent && <div data-testid="after-main">{extraContent.afterMainContent}</div>}
       {deepThinking && (
-        <div data-testid="deep-thinking">
+        <div data-testid="deep-thinking-prop">
           <div data-testid="deep-thinking-toggle">{deepThinking.toggleContent}</div>
           <div data-testid="deep-thinking-body">{deepThinking.body}</div>
         </div>
@@ -72,7 +79,7 @@ describe('MASMessageEntry thinking toggle', () => {
     expect(screen.queryByTestId('deep-thinking')).not.toBeInTheDocument();
   });
 
-  it('shows a running "Thinking" toggle listing the status messages in order when isLastMessage is true', () => {
+  it('renders toggle in beforeMainContent (above answer) when completed, listing status messages', () => {
     render(
       <MASMessageEntry
         message={botMessage({
@@ -83,6 +90,9 @@ describe('MASMessageEntry thinking toggle', () => {
         isLastMessage={true}
       />
     );
+    // Completed (non-streaming) → DeepThinking renders in beforeMainContent, not via deepThinking prop
+    expect(screen.getByTestId('before-main')).toBeInTheDocument();
+    expect(screen.queryByTestId('deep-thinking-prop')).not.toBeInTheDocument();
     expect(screen.getByTestId('deep-thinking-toggle')).toHaveTextContent('Thinking');
     const body = screen.getByTestId('deep-thinking-body');
     expect(body).toHaveTextContent('Understanding your request...');
@@ -91,7 +101,24 @@ describe('MASMessageEntry thinking toggle', () => {
     expect(body.querySelectorAll('.mas-thinking__messages p')).toHaveLength(2);
   });
 
-  it('switches the toggle to "Finished thinking" once the turn reaches a terminal status', () => {
+  it('shows a spinner in the toggle while streaming and uses deepThinking prop (not beforeMainContent)', () => {
+    const streamingMessage: MessageType<MASAdditionalAttributes> = {
+      id: 'msg-streaming',
+      role: 'bot',
+      answer: '',
+      date: new Date(),
+      additionalAttributes: { activeAgents: [], statusMessages: ['Understanding your request...'] },
+    };
+    render(<MASMessageEntry message={streamingMessage} avatar="avatar.png" isLastMessage={true} />);
+    // Streaming → Thinking toggle goes via deepThinking prop (bottom), not beforeMainContent
+    expect(screen.getByTestId('deep-thinking-prop')).toBeInTheDocument();
+    expect(screen.queryByTestId('before-main')).not.toBeInTheDocument();
+    // Spinner is present in the toggle label
+    expect(screen.getByRole('progressbar')).toBeInTheDocument();
+    expect(screen.getByTestId('deep-thinking-toggle')).toHaveTextContent('Thinking');
+  });
+
+  it('switches toggle to "Finished thinking" (no spinner) once the turn reaches a terminal status', () => {
     render(
       <MASMessageEntry
         message={botMessage({
@@ -104,6 +131,7 @@ describe('MASMessageEntry thinking toggle', () => {
       />
     );
     expect(screen.getByTestId('deep-thinking-toggle')).toHaveTextContent('Finished thinking');
+    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
   });
 });
 

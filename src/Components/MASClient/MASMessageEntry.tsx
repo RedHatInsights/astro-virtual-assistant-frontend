@@ -1,5 +1,6 @@
 import React from 'react';
-import { DeepThinkingProps, Message } from '@patternfly/chatbot';
+import { DeepThinking, DeepThinkingProps, Message } from '@patternfly/chatbot';
+import { Spinner } from '@patternfly/react-core';
 import { Message as MessageType } from '@redhat-cloud-services/ai-client-state';
 import { MASAdditionalAttributes } from '@redhat-cloud-services/mas-client';
 
@@ -8,16 +9,27 @@ import { MASWidgets } from './MASWidgets';
 import { WidgetInteractionController, isTerminalTurn } from './widgetInteractions';
 import './MASThinking.scss';
 
-// Builds the "Thinking" toggle shown under a bot message from the `status`
-// events mas-client collects on the stream (see MASAdditionalAttributes.statusMessages) —
-// the running narration of what the agentic workflow is doing behind the
-// scenes (e.g. "Checking latest RHEL 9 CVEs..."), not the final answer.
-function thinkingProps(message: MessageType<MASAdditionalAttributes>): DeepThinkingProps | undefined {
+// Builds the DeepThinkingProps for a bot message.
+// - toggleContent: spinner + "Thinking" while streaming; "Finished thinking" when done.
+// - body: the indented, divider-led status message list.
+function thinkingProps(
+  message: MessageType<MASAdditionalAttributes>,
+  isStreaming: boolean
+): DeepThinkingProps | undefined {
   const statusMessages = message.additionalAttributes?.statusMessages;
   if (message.role !== 'bot' || !Array.isArray(statusMessages) || statusMessages.length === 0) return undefined;
 
+  const isFinished = isTerminalTurn(message.additionalAttributes?.status);
+
   return {
-    toggleContent: isTerminalTurn(message.additionalAttributes?.status) ? 'Finished thinking' : 'Thinking',
+    toggleContent: isFinished ? (
+      'Finished thinking'
+    ) : (
+      <span className="mas-thinking__toggle-label">
+        <Spinner size="sm" aria-label="Thinking" />
+        Thinking
+      </span>
+    ),
     body: (
       <div className="mas-thinking">
         <div className="mas-thinking__divider" />
@@ -49,6 +61,13 @@ function MASMessageEntry({
   const messageDate = message.date ? `${message.date.toLocaleDateString()} ${message.date.toLocaleTimeString()}` : '';
   const isStreaming = message.role === 'bot' && message.answer === '';
 
+  // Thinking toggle for the last message only.
+  // - Streaming: rendered via the deepThinking prop so PF places it at the bottom
+  //   of the bot bubble (below the loading spinner). toggleContent has a spinner.
+  // - Completed: rendered as <DeepThinking> inside beforeMainContent so it sits
+  //   above both the widgets and the final answer text.
+  const thinking = isLastMessage ? thinkingProps(message, isStreaming) : undefined;
+
   return (
     <>
       <Message
@@ -58,23 +77,25 @@ function MASMessageEntry({
         role={message.role}
         avatar={message.role === 'user' ? avatar : MAS_BOT_ICON}
         content={message.answer}
-        deepThinking={isLastMessage ? thinkingProps(message) : undefined}
+        deepThinking={isStreaming ? thinking : undefined}
         extraContent={
           message.role === 'bot'
             ? {
-                // While streaming the bot answer is empty and PF renders a
-                // loading spinner — beforeMainContent is not rendered during
-                // that phase, so keep widgets in afterMainContent (below the
-                // spinner). Once the answer arrives, move widgets into
-                // beforeMainContent so they appear above the final answer text,
-                // matching the layout: user question → widgets → final answer.
+                // Completed: Thinking toggle (if last) + widgets sit above the
+                // answer text via beforeMainContent.
+                // Streaming: PF ignores beforeMainContent while isLoading is true,
+                // so widgets stay in afterMainContent (below the spinner) and the
+                // Thinking toggle goes through the deepThinking prop above.
                 beforeMainContent: !isStreaming ? (
-                  <MASWidgets
-                    widgets={message.additionalAttributes?.widgets}
-                    sessionId={conversationId}
-                    interactions={interactions}
-                    turnStatus={message.additionalAttributes?.status}
-                  />
+                  <>
+                    {thinking && <DeepThinking {...thinking} />}
+                    <MASWidgets
+                      widgets={message.additionalAttributes?.widgets}
+                      sessionId={conversationId}
+                      interactions={interactions}
+                      turnStatus={message.additionalAttributes?.status}
+                    />
+                  </>
                 ) : undefined,
                 afterMainContent: isStreaming ? (
                   <MASWidgets
