@@ -108,7 +108,16 @@ describe('MASMessageEntry thinking toggle', () => {
 });
 
 describe('MASMessageEntry widget placement', () => {
-  const widgets = [{ key: 'w1', executionId: 'e1', envelope: { widget: 'x', schemaVersion: '1', input: {} } }];
+  const widgets = [
+    {
+      key: 'exec-1::inv-1::w1',
+      executionId: 'exec-1',
+      invocationId: 'inv-1',
+      widgetId: 'w1',
+      revision: 1,
+      envelope: { type: 'widget', widgetId: 'w1', widget: 'x', schemaVersion: '1', revision: 1, input: {} },
+    },
+  ];
 
   it('places widgets in beforeMainContent (above answer) when the turn is complete', () => {
     render(<MASMessageEntry message={botMessage({ activeAgents: [], widgets, status: 'COMPLETED' })} avatar="avatar.png" />);
