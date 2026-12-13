@@ -1,6 +1,5 @@
 import React from 'react';
 import { DeepThinking, DeepThinkingProps, Message } from '@patternfly/chatbot';
-import { Spinner } from '@patternfly/react-core';
 import { Message as MessageType } from '@redhat-cloud-services/ai-client-state';
 import { MASAdditionalAttributes } from '@redhat-cloud-services/mas-client';
 
@@ -10,26 +9,18 @@ import { WidgetInteractionController, isTerminalTurn } from './widgetInteraction
 import './MASThinking.scss';
 
 // Builds the DeepThinkingProps for a bot message.
-// - toggleContent: spinner + "Thinking" while streaming; "Finished thinking" when done.
+// - isLoading: uses PF's built-in spinner (left of toggleContent) while streaming.
+// - toggleContent: plain "Thinking" label while running; "Finished thinking" when done.
 // - body: the indented, divider-led status message list.
-function thinkingProps(
-  message: MessageType<MASAdditionalAttributes>,
-  isStreaming: boolean
-): DeepThinkingProps | undefined {
+function thinkingProps(message: MessageType<MASAdditionalAttributes>): DeepThinkingProps | undefined {
   const statusMessages = message.additionalAttributes?.statusMessages;
   if (message.role !== 'bot' || !Array.isArray(statusMessages) || statusMessages.length === 0) return undefined;
 
   const isFinished = isTerminalTurn(message.additionalAttributes?.status);
 
   return {
-    toggleContent: isFinished ? (
-      'Finished thinking'
-    ) : (
-      <span className="mas-thinking__toggle-label">
-        <Spinner size="sm" aria-label="Thinking" />
-        Thinking
-      </span>
-    ),
+    isLoading: !isFinished,
+    toggleContent: isFinished ? 'Finished thinking' : 'Thinking',
     body: (
       <div className="mas-thinking">
         <div className="mas-thinking__divider" />
@@ -66,7 +57,7 @@ function MASMessageEntry({
   //   of the bot bubble (below the loading spinner). toggleContent has a spinner.
   // - Completed: rendered as <DeepThinking> inside beforeMainContent so it sits
   //   above both the widgets and the final answer text.
-  const thinking = isLastMessage ? thinkingProps(message, isStreaming) : undefined;
+  const thinking = isLastMessage ? thinkingProps(message) : undefined;
 
   return (
     <>

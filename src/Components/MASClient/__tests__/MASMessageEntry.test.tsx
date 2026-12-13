@@ -10,10 +10,13 @@ jest.mock('../MASWidgets', () => ({
 }));
 
 jest.mock('@patternfly/chatbot', () => ({
-  // DeepThinking is used directly in beforeMainContent for completed turns.
-  DeepThinking: ({ toggleContent, body }: { toggleContent: React.ReactNode; body?: React.ReactNode }) => (
+  // Mirrors PF's DeepThinking: isLoading renders a spinner before toggleContent.
+  DeepThinking: ({ toggleContent, body, isLoading }: { toggleContent: React.ReactNode; body?: React.ReactNode; isLoading?: boolean }) => (
     <div data-testid="deep-thinking">
-      <div data-testid="deep-thinking-toggle">{toggleContent}</div>
+      <div data-testid="deep-thinking-toggle">
+        {isLoading && <span role="progressbar" aria-label="Thinking" />}
+        {toggleContent}
+      </div>
       <div data-testid="deep-thinking-body">{body}</div>
     </div>
   ),
@@ -23,7 +26,7 @@ jest.mock('@patternfly/chatbot', () => ({
     extraContent,
   }: {
     content: string;
-    deepThinking?: { toggleContent: React.ReactNode; body?: React.ReactNode };
+    deepThinking?: { toggleContent: React.ReactNode; body?: React.ReactNode; isLoading?: boolean };
     extraContent?: { beforeMainContent?: React.ReactNode; afterMainContent?: React.ReactNode };
   }) => (
     <div>
@@ -32,7 +35,10 @@ jest.mock('@patternfly/chatbot', () => ({
       {extraContent?.afterMainContent && <div data-testid="after-main">{extraContent.afterMainContent}</div>}
       {deepThinking && (
         <div data-testid="deep-thinking-prop">
-          <div data-testid="deep-thinking-toggle">{deepThinking.toggleContent}</div>
+          <div data-testid="deep-thinking-toggle">
+            {deepThinking.isLoading && <span role="progressbar" aria-label="Thinking" />}
+            {deepThinking.toggleContent}
+          </div>
           <div data-testid="deep-thinking-body">{deepThinking.body}</div>
         </div>
       )}
