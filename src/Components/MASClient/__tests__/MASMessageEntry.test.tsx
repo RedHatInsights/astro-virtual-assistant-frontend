@@ -2,7 +2,7 @@ import React from 'react';
 import { render, screen } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { Message as MessageType } from '@redhat-cloud-services/ai-client-state';
-import { MASAdditionalAttributes } from '@redhat-cloud-services/mas-client';
+import { MASAdditionalAttributes, StoredWidgetInstance } from '@redhat-cloud-services/mas-client';
 import MASMessageEntry from '../MASMessageEntry';
 
 jest.mock('../MASWidgets', () => ({
@@ -108,7 +108,7 @@ describe('MASMessageEntry thinking toggle', () => {
 });
 
 describe('MASMessageEntry widget placement', () => {
-  const widgets = [
+  const widgets: StoredWidgetInstance[] = [
     {
       key: 'exec-1::inv-1::w1',
       executionId: 'exec-1',
