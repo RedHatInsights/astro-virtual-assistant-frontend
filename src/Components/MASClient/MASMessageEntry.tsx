@@ -6,6 +6,8 @@ import { MASAdditionalAttributes } from '@redhat-cloud-services/mas-client';
 import MAS_BOT_ICON from '../../assets/Ask_Red_Hat_OFFICIAL-whitebackground.svg';
 import { MASWidgets } from './MASWidgets';
 import { WidgetInteractionController, isTerminalTurn } from './widgetInteractions';
+import { TimedMessage } from './responseTiming';
+import { ResponseDuration } from './ResponseDuration';
 import './MASThinking.scss';
 
 // Builds the "Thinking" toggle shown under a bot message from the `status`
@@ -45,7 +47,8 @@ function MASMessageEntry({
   interactions?: WidgetInteractionController;
 }) {
   const messageDate = message.date ? `${message.date.toLocaleDateString()} ${message.date.toLocaleTimeString()}` : '';
-  const isStreaming = message.role === 'bot' && message.answer === '';
+  const timing = (message as TimedMessage).responseTiming;
+  const isStreaming = message.role === 'bot' && message.answer === '' && !timing?.outcome;
 
   return (
     <>
@@ -53,6 +56,7 @@ function MASMessageEntry({
         id={`message-${message.id}`}
         isMarkdownDisabled={message.role === 'user'}
         isLoading={isStreaming}
+        isLiveRegion={!timing}
         role={message.role}
         avatar={message.role === 'user' ? avatar : MAS_BOT_ICON}
         content={message.answer}
@@ -61,12 +65,15 @@ function MASMessageEntry({
           message.role === 'bot'
             ? {
                 afterMainContent: (
-                  <MASWidgets
-                    widgets={message.additionalAttributes?.widgets}
-                    sessionId={conversationId}
-                    interactions={interactions}
-                    turnStatus={message.additionalAttributes?.status}
-                  />
+                  <>
+                    <MASWidgets
+                      widgets={message.additionalAttributes?.widgets}
+                      sessionId={conversationId}
+                      interactions={interactions}
+                      turnStatus={message.additionalAttributes?.status}
+                    />
+                    {timing && <ResponseDuration timing={timing} answer={message.answer} />}
+                  </>
                 ),
               }
             : undefined

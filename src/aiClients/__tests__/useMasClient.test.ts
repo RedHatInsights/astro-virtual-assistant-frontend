@@ -20,7 +20,7 @@ const mockChrome = {
 };
 
 jest.mock('@redhat-cloud-services/mas-client', () => {
-  const mockClient = {};
+  const mockClient = { sendMessage: jest.fn() };
   return {
     MASClient: jest.fn(() => mockClient),
   };
@@ -32,6 +32,8 @@ const mockStateManager = {
   init: jest.fn(),
   getClient: jest.fn(),
   subscribe: jest.fn(() => jest.fn()),
+  sendMessage: jest.fn(),
+  getActiveConversationMessages: jest.fn(() => []),
 };
 
 jest.mock('@redhat-cloud-services/ai-client-state', () => ({
