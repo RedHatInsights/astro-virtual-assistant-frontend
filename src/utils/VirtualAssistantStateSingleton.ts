@@ -1,4 +1,4 @@
-import { Dispatch, SetStateAction, useEffect, useState } from 'react';
+import { Dispatch, SetStateAction, useEffect, useState, useSyncExternalStore } from 'react';
 import { Models } from '../aiClients/types';
 
 // Re-export Models enum and its values for external use
@@ -17,12 +17,14 @@ export const ModelValues = Object.freeze(
 
 export type VirtualAssistantState = {
   isOpen: boolean;
+  isStandaloneFullscreenOpen: boolean;
   message?: string;
   currentModel?: Models;
 };
 
 const initialState: VirtualAssistantState = {
   isOpen: false,
+  isStandaloneFullscreenOpen: false,
 };
 
 export class VirtualAssistantStateSingleton {
@@ -40,6 +42,10 @@ export class VirtualAssistantStateSingleton {
   // Convenience static methods for external access
   public static setIsOpen(value: boolean) {
     VirtualAssistantStateSingleton.getInstance().isOpen = value;
+  }
+
+  public static setStandaloneFullscreenOpen(value: boolean) {
+    VirtualAssistantStateSingleton.getInstance().isStandaloneFullscreenOpen = value;
   }
 
   public static setMessage(value: string | undefined) {
@@ -83,6 +89,17 @@ export class VirtualAssistantStateSingleton {
     this.notify();
   }
 
+  get isStandaloneFullscreenOpen() {
+    return VirtualAssistantStateSingleton._state.isStandaloneFullscreenOpen;
+  }
+
+  set isStandaloneFullscreenOpen(value: boolean) {
+    if (this.isStandaloneFullscreenOpen !== value) {
+      VirtualAssistantStateSingleton._state.isStandaloneFullscreenOpen = value;
+      this.notify();
+    }
+  }
+
   get currentModel() {
     return VirtualAssistantStateSingleton._state.currentModel;
   }
@@ -92,6 +109,17 @@ export class VirtualAssistantStateSingleton {
     this.notify();
   }
 }
+
+/** Request the standalone fullscreen assistant without changing the Help panel state. */
+export const useOpenFullscreen = (): { openFullscreen: () => void } => ({
+  openFullscreen: () => VirtualAssistantStateSingleton.setStandaloneFullscreenOpen(true),
+});
+
+const subscribeToState = (callback: () => void) => VirtualAssistantStateSingleton.getInstance().subscribe(callback);
+const getStandaloneFullscreenOpen = () => VirtualAssistantStateSingleton.getInstance().isStandaloneFullscreenOpen;
+
+/** Subscribe to standalone requests, including requests made before the host mounts. */
+export const useIsStandaloneFullscreenOpen = (): boolean => useSyncExternalStore(subscribeToState, getStandaloneFullscreenOpen, () => false);
 
 export const useCurrentModel = (): [Models | undefined, Dispatch<SetStateAction<Models | undefined>>] => {
   const [currentModel, setCurrentModelState] = useState(VirtualAssistantStateSingleton.getInstance().currentModel);
@@ -182,6 +210,9 @@ export const useVirtualAssistant = (): [VirtualAssistantState, (updates: Partial
 
     if ('isOpen' in newValue && newValue.isOpen !== undefined) {
       instance.isOpen = newValue.isOpen;
+    }
+    if ('isStandaloneFullscreenOpen' in newValue && newValue.isStandaloneFullscreenOpen !== undefined) {
+      instance.isStandaloneFullscreenOpen = newValue.isStandaloneFullscreenOpen;
     }
     if ('message' in newValue) {
       instance.message = newValue.message;

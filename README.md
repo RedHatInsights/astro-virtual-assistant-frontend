@@ -260,6 +260,7 @@ The Virtual Assistant uses a singleton pattern for global state management, allo
 ### Available State
 
 - `isOpen` - Boolean indicating if the assistant is open
+- `isStandaloneFullscreenOpen` - Separate, in-memory standalone fullscreen request; it does not open the Help panel
 - `message` - Optional string message to pass to the assistant
 - `currentModel` - Currently selected AI model (enum: `Models`)
 
@@ -310,6 +311,28 @@ function RemoteComponent() {
 - `useIsOpen()` - Returns `[boolean, Dispatch<SetStateAction<boolean>>]` - Individual hook for open/close state
 - `useCurrentModel()` - Returns `[Models | undefined, Dispatch<SetStateAction<Models | undefined>>]` - Individual hook for model selection
 - `useMessage()` - Returns `[string | undefined, Dispatch<SetStateAction<string | undefined>>]` - Individual hook for message state
+- `useOpenFullscreen()` - Returns `{ openFullscreen: () => void }`; requests the standalone fullscreen assistant without changing `isOpen`
+
+### Standalone fullscreen launcher
+
+Within a Scalprum `RemoteHookProvider`, a federated app can launch fullscreen without opening the Help panel:
+
+```tsx
+import { useRemoteHook } from '@scalprum/react-core';
+
+function AskAssistant() {
+  const { hookResult, loading, error } = useRemoteHook<{ openFullscreen: () => void }>({
+    scope: 'virtualAssistant',
+    module: './state/globalState',
+    importName: 'useOpenFullscreen',
+  });
+
+  if (error) return <span>Assistant unavailable</span>;
+  return <button disabled={loading || !hookResult} onClick={() => hookResult?.openFullscreen()}>Ask assistant</button>;
+}
+```
+
+Chrome must mount the default export of scope `virtualAssistant`, module `./StandaloneFullscreenHost` **once**, outside the Help panel and routes that may return `null`, under its Router, Scalprum `RemoteHookProvider`, Chrome and feature-flag providers. The host accepts optional `widgetRegistryScope` (the same registry scope passed to `VAEmbed`), owns the fullscreen portal, uses the existing manager selection, and handles loading/unavailable states and dismissal. Repeated requests are idempotent; closing clears only the standalone request, not `isOpen`. The host and launcher must load from the same `virtualAssistant` federation scope so they share the singleton. Chrome can subscribe to the request using `useRemoteHook<boolean>` with `module: './state/globalState'` and `importName: 'useIsStandaloneFullscreenOpen'`. Chrome must retain its existing eligibility/feature gates and coordinate its Help panel rendering with that request to avoid mounting two chatbots at once; the host does not open, close, or replace the Help panel. Chrome integration is tracked separately in RHCLOUD-54400.
 
 ### Available Models
 

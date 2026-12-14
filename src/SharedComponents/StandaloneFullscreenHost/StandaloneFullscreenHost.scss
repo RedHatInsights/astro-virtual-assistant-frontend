@@ -1,0 +1,10 @@
+.standalone-fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 9990;
+  background: var(--pf-t--global--background--color--primary--default);
+}
+
+.standalone-fullscreen__status {
+  height: 100%;
+}

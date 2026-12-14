@@ -12,6 +12,7 @@ Defined in `fec.config.js`:
 |-------------|--------|---------|
 | `./AstroVirtualAssistant` | `src/SharedComponents/AstroVirtualAssistant/` | Portal-based chatbot overlay |
 | `./VAEmbed` | `src/SharedComponents/VAEmbed/` | Inline embedded chatbot |
+| `./StandaloneFullscreenHost` | `src/SharedComponents/StandaloneFullscreenHost/` | Singleton-driven standalone fullscreen portal |
 | `./useArhChatbot` | `src/aiClients/useArhClient.ts` | ARH client manager hook |
 | `./useRhelChatbot` | `src/aiClients/useRhelLightSpeedManager.ts` | RHEL Lightspeed manager hook |
 | `./useVaChatbot` | `src/aiClients/useVaManager.ts` | VA manager hook |
