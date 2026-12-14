@@ -16,11 +16,11 @@ export const ModelValues = Object.freeze(
 );
 
 export type FullscreenOrigin = 'panel' | 'standalone' | null;
+type PublicFullscreenOrigin = Exclude<FullscreenOrigin, 'panel'>;
 
 export type VirtualAssistantState = {
   isOpen: boolean;
   fullscreenOrigin: FullscreenOrigin;
-  fullscreenOwner?: symbol;
   message?: string;
   currentModel?: Models;
 };
@@ -34,6 +34,7 @@ export class VirtualAssistantStateSingleton {
   private static _instance: VirtualAssistantStateSingleton;
   private static _subs: Set<() => void> = new Set<() => void>();
   private static _state: VirtualAssistantState = initialState;
+  private static _fullscreenOwner: symbol | undefined;
 
   public static getInstance() {
     if (!VirtualAssistantStateSingleton._instance) {
@@ -47,20 +48,20 @@ export class VirtualAssistantStateSingleton {
     VirtualAssistantStateSingleton.getInstance().isOpen = value;
   }
 
-  public static setFullscreenOrigin(value: FullscreenOrigin) {
+  public static setFullscreenOrigin(value: PublicFullscreenOrigin) {
     VirtualAssistantStateSingleton.getInstance().fullscreenOrigin = value;
   }
 
   public static openPanelFullscreen(owner: symbol) {
     const instance = VirtualAssistantStateSingleton.getInstance();
     VirtualAssistantStateSingleton._state.fullscreenOrigin = 'panel';
-    VirtualAssistantStateSingleton._state.fullscreenOwner = owner;
+    VirtualAssistantStateSingleton._fullscreenOwner = owner;
     instance.notify();
   }
 
   public static closePanelFullscreen(owner: symbol) {
     const state = VirtualAssistantStateSingleton._state;
-    if (state.fullscreenOrigin === 'panel' && state.fullscreenOwner === owner) {
+    if (state.fullscreenOrigin === 'panel' && VirtualAssistantStateSingleton._fullscreenOwner === owner) {
       VirtualAssistantStateSingleton.setFullscreenOrigin(null);
     }
   }
@@ -75,6 +76,10 @@ export class VirtualAssistantStateSingleton {
 
   public static getState() {
     return VirtualAssistantStateSingleton._state;
+  }
+
+  public static getFullscreenOwner() {
+    return VirtualAssistantStateSingleton._fullscreenOwner;
   }
 
   subscribe(fn: () => void) {
@@ -106,14 +111,16 @@ export class VirtualAssistantStateSingleton {
     this.notify();
   }
 
-  get fullscreenOrigin() {
+  get fullscreenOrigin(): FullscreenOrigin {
     return VirtualAssistantStateSingleton._state.fullscreenOrigin;
   }
 
-  set fullscreenOrigin(value: FullscreenOrigin) {
-    if (this.fullscreenOrigin !== value || VirtualAssistantStateSingleton._state.fullscreenOwner !== undefined) {
+  set fullscreenOrigin(value: PublicFullscreenOrigin) {
+    // JavaScript callers must also use openPanelFullscreen to acquire ownership.
+    if ((value as FullscreenOrigin) === 'panel') return;
+    if (this.fullscreenOrigin !== value || VirtualAssistantStateSingleton._fullscreenOwner !== undefined) {
       VirtualAssistantStateSingleton._state.fullscreenOrigin = value;
-      VirtualAssistantStateSingleton._state.fullscreenOwner = undefined;
+      VirtualAssistantStateSingleton._fullscreenOwner = undefined;
       this.notify();
     }
   }
@@ -139,7 +146,7 @@ const getFullscreenOrigin = () => VirtualAssistantStateSingleton.getInstance().f
 /** Subscribe to fullscreen requests, including requests made before a host mounts. */
 export const useFullscreenOrigin = (): FullscreenOrigin => useSyncExternalStore(subscribeToState, getFullscreenOrigin, () => null);
 
-const getFullscreenOwner = () => VirtualAssistantStateSingleton.getState().fullscreenOwner;
+const getFullscreenOwner = () => VirtualAssistantStateSingleton.getFullscreenOwner();
 export const useFullscreenOwner = (): symbol | undefined => useSyncExternalStore(subscribeToState, getFullscreenOwner, () => undefined);
 
 export const useCurrentModel = (): [Models | undefined, Dispatch<SetStateAction<Models | undefined>>] => {
@@ -232,7 +239,7 @@ export const useVirtualAssistant = (): [VirtualAssistantState, (updates: Partial
     if ('isOpen' in newValue && newValue.isOpen !== undefined) {
       instance.isOpen = newValue.isOpen;
     }
-    if ('fullscreenOrigin' in newValue && newValue.fullscreenOrigin !== undefined) {
+    if ('fullscreenOrigin' in newValue && newValue.fullscreenOrigin !== undefined && newValue.fullscreenOrigin !== 'panel') {
       instance.fullscreenOrigin = newValue.fullscreenOrigin;
     }
     if ('message' in newValue) {

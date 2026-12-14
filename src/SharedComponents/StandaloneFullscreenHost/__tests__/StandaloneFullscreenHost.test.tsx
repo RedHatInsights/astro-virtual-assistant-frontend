@@ -1,9 +1,9 @@
 import React from 'react';
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import StandaloneFullscreenHost from '../StandaloneFullscreenHost';
 import VAEmbed from '../../VAEmbed/VAEmbed';
 import useStateManager from '../../../aiClients/useStateManager';
-import { VirtualAssistantStateSingleton, useIsOpen, useOpenFullscreen } from '../../../utils/VirtualAssistantStateSingleton';
+import { VirtualAssistantStateSingleton, useIsOpen, useOpenFullscreen, useVirtualAssistant } from '../../../utils/VirtualAssistantStateSingleton';
 
 jest.mock('@patternfly/chatbot', () => ({ ChatbotDisplayMode: { fullscreen: 'fullscreen', embedded: 'embedded' } }));
 jest.mock('../../../aiClients/useStateManager', () => ({ __esModule: true, default: jest.fn() }));
@@ -149,6 +149,23 @@ describe('StandaloneFullscreenHost', () => {
     );
     expect(screen.getByText('Restore').closest('[data-testid="chat"]')).toBe(fullscreenChat);
     expect(VirtualAssistantStateSingleton.getState().fullscreenOrigin).toBe('panel');
+    fireEvent.click(screen.getByText('Restore'));
+    expect(VirtualAssistantStateSingleton.getState().fullscreenOrigin).toBeNull();
+  });
+
+  it('keeps the owning embed fullscreen when public state is written back', () => {
+    render(<VAEmbed />);
+    const { result } = renderHook(() => useVirtualAssistant());
+    fireEvent.click(screen.getByText('Expand'));
+    const fullscreenChat = screen.getByText('Restore').closest('[data-testid="chat"]');
+    expect(result.current[0].fullscreenOrigin).toBe('panel');
+    expect(result.current[0]).not.toHaveProperty('fullscreenOwner');
+
+    act(() => result.current[1]({ fullscreenOrigin: 'panel' }));
+    expect(screen.getByText('Restore').closest('[data-testid="chat"]')).toBe(fullscreenChat);
+    act(() => result.current[1](result.current[0]));
+    expect(screen.getByText('Restore').closest('[data-testid="chat"]')).toBe(fullscreenChat);
+    expect(fullscreenChat).toHaveAttribute('data-mode', 'fullscreen');
     fireEvent.click(screen.getByText('Restore'));
     expect(VirtualAssistantStateSingleton.getState().fullscreenOrigin).toBeNull();
   });
