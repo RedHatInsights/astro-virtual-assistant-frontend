@@ -25,6 +25,8 @@ export type ChatbotProps = {
   onFullscreenChange?: (isFullscreen: boolean) => void;
   /** Whether fullscreen shows a Close control. Defaults to true; VAEmbed hides it when the host gave no `onClose`. */
   showCloseButton?: boolean;
+  /** A standalone fullscreen chat has no smaller view to restore. */
+  showFullscreenToggle?: boolean;
 } & Pick<UniversalChatbotContextType, 'currentModel' | 'managers' | 'setCurrentModel'>;
 
 export const UniversalChatbotContext = React.createContext<UniversalChatbotContextType>({

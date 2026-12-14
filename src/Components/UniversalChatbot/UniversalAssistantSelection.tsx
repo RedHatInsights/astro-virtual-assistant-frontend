@@ -9,7 +9,7 @@ import { HelpIcon, InfoCircleIcon } from '@patternfly/react-icons';
 import useChrome from '@redhat-cloud-services/frontend-components/useChrome';
 
 function UniversalAssistantSelection() {
-  const { currentModel, setCurrentModel, managers } = useContext(UniversalChatbotContext);
+  const { currentModel, setCurrentModel, managers, rootElementRef } = useContext(UniversalChatbotContext);
   const [isOpen, setIsOpen] = useState(false);
   const chrome = useChrome();
 
@@ -42,9 +42,8 @@ function UniversalAssistantSelection() {
             toggle={toggle}
             isOpen={isOpen}
             popperProps={{
-              // Escape any scroll/clip container (Help panel, drawer) and keep the menu
-              // from outgrowing the toggle on long assistant descriptions.
-              appendTo: document.body,
+              // Escape the panel's clipping, but keep standalone menus inside its focus trap.
+              appendTo: rootElementRef.current?.closest<HTMLElement>('[data-va-fullscreen-dialog]') ?? document.body,
               maxWidth: 'trigger',
             }}
             onOpenChange={(isOpen) => setIsOpen(isOpen)}

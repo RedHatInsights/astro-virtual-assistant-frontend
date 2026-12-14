@@ -17,6 +17,10 @@ export function isTerminalTurn(status?: TurnStatus): boolean {
   return status === 'COMPLETED' || status === 'FAILED' || status === 'CANCELLED';
 }
 
+export function isFailedTurn(status?: TurnStatus): boolean {
+  return status === 'FAILED';
+}
+
 type InteractionClient = Pick<MASClient, 'replyToInteraction' | 'getSessionInteractions'>;
 
 function isRecord(value: unknown): value is Record<string, unknown> {

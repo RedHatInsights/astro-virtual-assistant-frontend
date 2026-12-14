@@ -1,23 +1,33 @@
 import React from 'react';
-import { DeepThinkingProps, Message } from '@patternfly/chatbot';
+import { DeepThinking, DeepThinkingProps, Message } from '@patternfly/chatbot';
+import { Alert } from '@patternfly/react-core';
 import { Message as MessageType } from '@redhat-cloud-services/ai-client-state';
 import { MASAdditionalAttributes } from '@redhat-cloud-services/mas-client';
 
 import MAS_BOT_ICON from '../../assets/Ask_Red_Hat_OFFICIAL-whitebackground.svg';
 import { MASWidgets } from './MASWidgets';
-import { WidgetInteractionController, isTerminalTurn } from './widgetInteractions';
+import { WidgetInteractionController, isFailedTurn, isTerminalTurn } from './widgetInteractions';
 import './MASThinking.scss';
 
-// Builds the "Thinking" toggle shown under a bot message from the `status`
-// events mas-client collects on the stream (see MASAdditionalAttributes.statusMessages) —
-// the running narration of what the agentic workflow is doing behind the
-// scenes (e.g. "Checking latest RHEL 9 CVEs..."), not the final answer.
+export const SESSION_FAILED_TITLE = 'Something went wrong';
+export const SESSION_FAILED_MESSAGE = 'This session has failed. Please contact the MAS team for assistance.';
+
+// Builds the DeepThinkingProps for a bot message.
+// - isLoading: uses PF's built-in spinner (left of toggleContent) while streaming.
+// - toggleContent: plain "Thinking" label while running; "Finished thinking" when done,
+//   or "Thinking failed" when the session status came back FAILED.
+// - body: the indented, divider-led status message list.
 function thinkingProps(message: MessageType<MASAdditionalAttributes>): DeepThinkingProps | undefined {
   const statusMessages = message.additionalAttributes?.statusMessages;
   if (message.role !== 'bot' || !Array.isArray(statusMessages) || statusMessages.length === 0) return undefined;
 
+  const status = message.additionalAttributes?.status;
+  const isFinished = isTerminalTurn(status);
+  const isFailed = isFailedTurn(status);
+
   return {
-    toggleContent: isTerminalTurn(message.additionalAttributes?.status) ? 'Finished thinking' : 'Thinking',
+    isLoading: !isFinished,
+    toggleContent: isFailed ? 'Thinking failed' : isFinished ? 'Finished thinking' : 'Thinking',
     body: (
       <div className="mas-thinking">
         <div className="mas-thinking__divider" />
@@ -37,15 +47,28 @@ function MASMessageEntry({
   isCompact,
   conversationId,
   interactions,
+  isLastMessage,
 }: {
   message: MessageType<MASAdditionalAttributes & { widgets?: unknown }>;
   avatar: string;
   isCompact?: boolean;
   conversationId?: string;
   interactions?: WidgetInteractionController;
+  isLastMessage?: boolean;
 }) {
   const messageDate = message.date ? `${message.date.toLocaleDateString()} ${message.date.toLocaleTimeString()}` : '';
-  const isStreaming = message.role === 'bot' && message.answer === '';
+  const isFailed = message.role === 'bot' && isFailedTurn(message.additionalAttributes?.status);
+  // A session can flip to FAILED without ever streaming an answer (e.g. the failure is
+  // only discovered via the post-stream status check), which would otherwise leave
+  // `answer` empty forever and strand the user on a spinner with no feedback.
+  const isStreaming = message.role === 'bot' && message.answer === '' && !isFailed;
+
+  // Thinking toggle for the last message only.
+  // - Streaming: rendered via the deepThinking prop so PF places it at the bottom
+  //   of the bot bubble (below the loading spinner). toggleContent has a spinner.
+  // - Completed: rendered as <DeepThinking> inside beforeMainContent so it sits
+  //   above both the widgets and the final answer text.
+  const thinking = isLastMessage ? thinkingProps(message) : undefined;
 
   return (
     <>
@@ -56,22 +79,45 @@ function MASMessageEntry({
         role={message.role}
         avatar={message.role === 'user' ? avatar : MAS_BOT_ICON}
         content={message.answer}
-        deepThinking={thinkingProps(message)}
+        deepThinking={isStreaming ? thinking : undefined}
         extraContent={
           message.role === 'bot'
             ? {
-                afterMainContent: (
+                // Completed: Thinking toggle (if last) + widgets sit above the
+                // answer text via beforeMainContent.
+                // Streaming: PF ignores beforeMainContent while isLoading is true,
+                // so widgets stay in afterMainContent (below the spinner) and the
+                // Thinking toggle goes through the deepThinking prop above.
+                beforeMainContent: !isStreaming ? (
+                  <>
+                    {thinking && <DeepThinking {...thinking} />}
+                    {isFailed && (
+                      <Alert variant="danger" isInline title={SESSION_FAILED_TITLE} className="pf-v6-u-mb-sm">
+                        {SESSION_FAILED_MESSAGE}
+                      </Alert>
+                    )}
+                    <MASWidgets
+                      widgets={message.additionalAttributes?.widgets}
+                      sessionId={conversationId}
+                      interactions={interactions}
+                      turnStatus={message.additionalAttributes?.status}
+                    />
+                  </>
+                ) : undefined,
+                afterMainContent: isStreaming ? (
                   <MASWidgets
                     widgets={message.additionalAttributes?.widgets}
                     sessionId={conversationId}
                     interactions={interactions}
                     turnStatus={message.additionalAttributes?.status}
                   />
-                ),
+                ) : undefined,
               }
             : undefined
         }
-        aria-label={`${message.role === 'user' ? 'Your message' : 'AI response'}: ${message.answer}`}
+        aria-label={`${message.role === 'user' ? 'Your message' : 'AI response'}: ${
+          isFailed && !message.answer ? SESSION_FAILED_MESSAGE : message.answer
+        }`}
         timestamp={messageDate}
         isCompact={isCompact}
       />
