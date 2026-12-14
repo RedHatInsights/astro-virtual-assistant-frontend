@@ -15,16 +15,18 @@ export const ModelValues = Object.freeze(
   )
 );
 
+export type FullscreenOrigin = 'panel' | 'standalone' | null;
+
 export type VirtualAssistantState = {
   isOpen: boolean;
-  isStandaloneFullscreenOpen: boolean;
+  fullscreenOrigin: FullscreenOrigin;
   message?: string;
   currentModel?: Models;
 };
 
 const initialState: VirtualAssistantState = {
   isOpen: false,
-  isStandaloneFullscreenOpen: false,
+  fullscreenOrigin: null,
 };
 
 export class VirtualAssistantStateSingleton {
@@ -44,8 +46,8 @@ export class VirtualAssistantStateSingleton {
     VirtualAssistantStateSingleton.getInstance().isOpen = value;
   }
 
-  public static setStandaloneFullscreenOpen(value: boolean) {
-    VirtualAssistantStateSingleton.getInstance().isStandaloneFullscreenOpen = value;
+  public static setFullscreenOrigin(value: FullscreenOrigin) {
+    VirtualAssistantStateSingleton.getInstance().fullscreenOrigin = value;
   }
 
   public static setMessage(value: string | undefined) {
@@ -89,13 +91,13 @@ export class VirtualAssistantStateSingleton {
     this.notify();
   }
 
-  get isStandaloneFullscreenOpen() {
-    return VirtualAssistantStateSingleton._state.isStandaloneFullscreenOpen;
+  get fullscreenOrigin() {
+    return VirtualAssistantStateSingleton._state.fullscreenOrigin;
   }
 
-  set isStandaloneFullscreenOpen(value: boolean) {
-    if (this.isStandaloneFullscreenOpen !== value) {
-      VirtualAssistantStateSingleton._state.isStandaloneFullscreenOpen = value;
+  set fullscreenOrigin(value: FullscreenOrigin) {
+    if (this.fullscreenOrigin !== value) {
+      VirtualAssistantStateSingleton._state.fullscreenOrigin = value;
       this.notify();
     }
   }
@@ -112,14 +114,14 @@ export class VirtualAssistantStateSingleton {
 
 /** Request the standalone fullscreen assistant without changing the Help panel state. */
 export const useOpenFullscreen = (): { openFullscreen: () => void } => ({
-  openFullscreen: () => VirtualAssistantStateSingleton.setStandaloneFullscreenOpen(true),
+  openFullscreen: () => VirtualAssistantStateSingleton.setFullscreenOrigin('standalone'),
 });
 
 const subscribeToState = (callback: () => void) => VirtualAssistantStateSingleton.getInstance().subscribe(callback);
-const getStandaloneFullscreenOpen = () => VirtualAssistantStateSingleton.getInstance().isStandaloneFullscreenOpen;
+const getFullscreenOrigin = () => VirtualAssistantStateSingleton.getInstance().fullscreenOrigin;
 
-/** Subscribe to standalone requests, including requests made before the host mounts. */
-export const useIsStandaloneFullscreenOpen = (): boolean => useSyncExternalStore(subscribeToState, getStandaloneFullscreenOpen, () => false);
+/** Subscribe to fullscreen requests, including requests made before a host mounts. */
+export const useFullscreenOrigin = (): FullscreenOrigin => useSyncExternalStore(subscribeToState, getFullscreenOrigin, () => null);
 
 export const useCurrentModel = (): [Models | undefined, Dispatch<SetStateAction<Models | undefined>>] => {
   const [currentModel, setCurrentModelState] = useState(VirtualAssistantStateSingleton.getInstance().currentModel);
@@ -211,8 +213,8 @@ export const useVirtualAssistant = (): [VirtualAssistantState, (updates: Partial
     if ('isOpen' in newValue && newValue.isOpen !== undefined) {
       instance.isOpen = newValue.isOpen;
     }
-    if ('isStandaloneFullscreenOpen' in newValue && newValue.isStandaloneFullscreenOpen !== undefined) {
-      instance.isStandaloneFullscreenOpen = newValue.isStandaloneFullscreenOpen;
+    if ('fullscreenOrigin' in newValue && newValue.fullscreenOrigin !== undefined) {
+      instance.fullscreenOrigin = newValue.fullscreenOrigin;
     }
     if ('message' in newValue) {
       instance.message = newValue.message;

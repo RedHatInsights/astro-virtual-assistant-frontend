@@ -31,10 +31,15 @@
   color: var(--pf-global--danger-color--100);
 }
 
-// Fullscreen layer. PF's `.pf-chatbot--fullscreen` already sizes the chat; this adds the fixed layer and
-// z-index that the standalone launcher gets from `.astro-wrapper-stack`.
+// Shared by the moved panel chat and the standalone host, including loading/error states.
 .va-embed.va-embed--fullscreen {
   position: fixed;
-  height: auto;
+  inset: 0;
+  height: 100%;
   z-index: 9990; // same as `.astro-wrapper-stack`
+  background: var(--pf-t--global--background--color--primary--default);
+}
+
+.va-embed__status {
+  height: 100%;
 }
