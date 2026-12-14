@@ -139,6 +139,45 @@ describe('MASMessageEntry thinking toggle', () => {
     expect(screen.getByTestId('deep-thinking-toggle')).toHaveTextContent('Finished thinking');
     expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
   });
+
+  it('switches toggle to "Thinking failed" (no spinner) when the session status is FAILED', () => {
+    render(
+      <MASMessageEntry
+        message={botMessage({
+          activeAgents: [],
+          status: 'FAILED',
+          statusMessages: ['Understanding your request...'],
+        })}
+        avatar="avatar.png"
+        isLastMessage={true}
+      />
+    );
+    expect(screen.getByTestId('deep-thinking-toggle')).toHaveTextContent('Thinking failed');
+    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+  });
+});
+
+describe('MASMessageEntry session failure guardrail', () => {
+  it('shows a failure message and stops the spinner when status is FAILED, even if no answer ever streamed in', () => {
+    const neverAnsweredMessage: MessageType<MASAdditionalAttributes> = {
+      id: 'msg-failed',
+      role: 'bot',
+      answer: '',
+      date: new Date(),
+      additionalAttributes: { activeAgents: [], status: 'FAILED' },
+    };
+    render(<MASMessageEntry message={neverAnsweredMessage} avatar="avatar.png" />);
+    expect(screen.getByText('Something went wrong')).toBeInTheDocument();
+    expect(screen.getByText('This session has failed. Please contact the MAS team for assistance.')).toBeInTheDocument();
+    // Not stuck streaming: beforeMainContent (not afterMainContent) is used once failed.
+    expect(screen.getByTestId('before-main')).toBeInTheDocument();
+    expect(screen.queryByTestId('after-main')).not.toBeInTheDocument();
+  });
+
+  it('does not show the failure message for non-FAILED statuses', () => {
+    render(<MASMessageEntry message={botMessage({ activeAgents: [], status: 'COMPLETED' })} avatar="avatar.png" />);
+    expect(screen.queryByText('Something went wrong')).not.toBeInTheDocument();
+  });
 });
 
 describe('MASMessageEntry widget placement', () => {
