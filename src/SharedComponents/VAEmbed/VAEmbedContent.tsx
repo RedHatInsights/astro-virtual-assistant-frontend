@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { ChatbotDisplayMode } from '@patternfly/chatbot';
 import classnames from 'classnames';
 
@@ -6,7 +6,7 @@ import UniversalChatbot from '../../Components/UniversalChatbot/UniversalChatbot
 import { ChatbotProps } from '../../Components/UniversalChatbot/UniversalChatbotProvider';
 import { WidgetRegistryContext } from '../../Components/MASClient/WidgetRegistryContext';
 import FullscreenHost from './FullscreenHost';
-import { VirtualAssistantStateSingleton, useFullscreenOrigin } from '../../utils/VirtualAssistantStateSingleton';
+import { VirtualAssistantStateSingleton, useFullscreenOrigin, useFullscreenOwner } from '../../utils/VirtualAssistantStateSingleton';
 
 export interface VAEmbedContentProps extends Pick<ChatbotProps, 'managers' | 'currentModel' | 'setCurrentModel'> {
   onClose?: () => void;
@@ -26,20 +26,17 @@ const VAEmbedContent: React.FC<VAEmbedContentProps> = ({
   standalone = false,
 }) => {
   const origin = useFullscreenOrigin();
-  const isFullscreen = origin === 'panel';
+  const owner = useRef(Symbol('VAEmbed')).current;
+  const fullscreenOwner = useFullscreenOwner();
+  const isFullscreen = !standalone && origin === 'panel' && fullscreenOwner === owner;
   useEffect(() => {
-    if (!isFullscreen || standalone) return;
-    return () => {
-      if (VirtualAssistantStateSingleton.getState().fullscreenOrigin === 'panel') {
-        VirtualAssistantStateSingleton.setFullscreenOrigin(null);
-      }
-    };
-  }, [isFullscreen, standalone]);
+    return () => VirtualAssistantStateSingleton.closePanelFullscreen(owner);
+  }, [owner]);
   const setIsFullscreen = (value: boolean) => {
     if (value) {
-      VirtualAssistantStateSingleton.setFullscreenOrigin('panel');
-    } else if (VirtualAssistantStateSingleton.getState().fullscreenOrigin === 'panel') {
-      VirtualAssistantStateSingleton.setFullscreenOrigin(null);
+      VirtualAssistantStateSingleton.openPanelFullscreen(owner);
+    } else {
+      VirtualAssistantStateSingleton.closePanelFullscreen(owner);
     }
   };
 

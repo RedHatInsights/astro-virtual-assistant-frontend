@@ -1,5 +1,5 @@
 import React from 'react';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import StandaloneFullscreenHost from '../StandaloneFullscreenHost';
 import VAEmbed from '../../VAEmbed/VAEmbed';
 import useStateManager from '../../../aiClients/useStateManager';
@@ -130,6 +130,71 @@ describe('StandaloneFullscreenHost', () => {
     fireEvent.click(screen.getByText('Expand'));
     unmount();
     expect(VirtualAssistantStateSingleton.getState().fullscreenOrigin).toBeNull();
+  });
+
+  it('keeps only the requesting embed fullscreen when another embed unmounts', () => {
+    const { rerender } = render(
+      <>
+        <VAEmbed key="first" />
+        <VAEmbed key="second" />
+      </>
+    );
+    fireEvent.click(screen.getAllByText('Expand')[0]);
+    const fullscreenChat = screen.getByText('Restore').closest('[data-testid="chat"]');
+    expect(screen.getAllByTestId('chat').filter((chat) => chat.dataset.mode === 'fullscreen')).toEqual([fullscreenChat]);
+    rerender(
+      <>
+        <VAEmbed key="first" />
+      </>
+    );
+    expect(screen.getByText('Restore').closest('[data-testid="chat"]')).toBe(fullscreenChat);
+    expect(VirtualAssistantStateSingleton.getState().fullscreenOrigin).toBe('panel');
+    fireEvent.click(screen.getByText('Restore'));
+    expect(VirtualAssistantStateSingleton.getState().fullscreenOrigin).toBeNull();
+  });
+
+  it('traps focus across loading and chat, and restores the launcher on close', async () => {
+    // jsdom has no layout; make tabbable's visibility check behave like rendered controls.
+    const rects = jest.spyOn(HTMLElement.prototype, 'getClientRects').mockReturnValue([{}] as unknown as DOMRectList);
+    try {
+      (useStateManager as jest.Mock).mockReturnValue({ managers: undefined });
+      const { rerender } = render(
+        <>
+          <Launcher />
+          <StandaloneFullscreenHost />
+        </>
+      );
+      const launcher = screen.getByText('Launch (panel closed)');
+      launcher.focus();
+      fireEvent.click(launcher);
+      const dialog = screen.getByRole('dialog', { name: 'AI assistant' });
+      const loadingClose = within(dialog).getByRole('button', { name: 'Close AI assistant' });
+      await waitFor(() => expect(loadingClose).toHaveFocus());
+
+      (useStateManager as jest.Mock).mockReturnValue({
+        managers: [{ model: 'selected', stateManager: {} }],
+        currentModel: 'selected',
+        setCurrentModel: jest.fn(),
+      });
+      rerender(
+        <>
+          <Launcher />
+          <StandaloneFullscreenHost />
+        </>
+      );
+      await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
+      const draft = within(dialog).getByLabelText('Draft');
+      const close = within(dialog).getByText('Close AI assistant');
+      close.focus();
+      fireEvent.keyDown(close, { key: 'Tab', code: 'Tab' });
+      expect(draft).toHaveFocus();
+      fireEvent.keyDown(draft, { key: 'Tab', code: 'Tab', shiftKey: true });
+      expect(close).toHaveFocus();
+      fireEvent.click(close);
+      expect(launcher).toHaveFocus();
+    } finally {
+      rects.mockRestore();
+    }
   });
 
   it('can dismiss loading and unavailable states', () => {

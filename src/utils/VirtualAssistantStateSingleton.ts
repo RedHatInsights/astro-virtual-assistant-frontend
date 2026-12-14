@@ -20,6 +20,7 @@ export type FullscreenOrigin = 'panel' | 'standalone' | null;
 export type VirtualAssistantState = {
   isOpen: boolean;
   fullscreenOrigin: FullscreenOrigin;
+  fullscreenOwner?: symbol;
   message?: string;
   currentModel?: Models;
 };
@@ -48,6 +49,20 @@ export class VirtualAssistantStateSingleton {
 
   public static setFullscreenOrigin(value: FullscreenOrigin) {
     VirtualAssistantStateSingleton.getInstance().fullscreenOrigin = value;
+  }
+
+  public static openPanelFullscreen(owner: symbol) {
+    const instance = VirtualAssistantStateSingleton.getInstance();
+    VirtualAssistantStateSingleton._state.fullscreenOrigin = 'panel';
+    VirtualAssistantStateSingleton._state.fullscreenOwner = owner;
+    instance.notify();
+  }
+
+  public static closePanelFullscreen(owner: symbol) {
+    const state = VirtualAssistantStateSingleton._state;
+    if (state.fullscreenOrigin === 'panel' && state.fullscreenOwner === owner) {
+      VirtualAssistantStateSingleton.setFullscreenOrigin(null);
+    }
   }
 
   public static setMessage(value: string | undefined) {
@@ -96,8 +111,9 @@ export class VirtualAssistantStateSingleton {
   }
 
   set fullscreenOrigin(value: FullscreenOrigin) {
-    if (this.fullscreenOrigin !== value) {
+    if (this.fullscreenOrigin !== value || VirtualAssistantStateSingleton._state.fullscreenOwner !== undefined) {
       VirtualAssistantStateSingleton._state.fullscreenOrigin = value;
+      VirtualAssistantStateSingleton._state.fullscreenOwner = undefined;
       this.notify();
     }
   }
@@ -122,6 +138,9 @@ const getFullscreenOrigin = () => VirtualAssistantStateSingleton.getInstance().f
 
 /** Subscribe to fullscreen requests, including requests made before a host mounts. */
 export const useFullscreenOrigin = (): FullscreenOrigin => useSyncExternalStore(subscribeToState, getFullscreenOrigin, () => null);
+
+const getFullscreenOwner = () => VirtualAssistantStateSingleton.getState().fullscreenOwner;
+export const useFullscreenOwner = (): symbol | undefined => useSyncExternalStore(subscribeToState, getFullscreenOwner, () => undefined);
 
 export const useCurrentModel = (): [Models | undefined, Dispatch<SetStateAction<Models | undefined>>] => {
   const [currentModel, setCurrentModelState] = useState(VirtualAssistantStateSingleton.getInstance().currentModel);
