@@ -39,6 +39,7 @@ function UniversalChatbot({
   isFullscreen: controlledFullscreen,
   onFullscreenChange,
   showCloseButton = true,
+  showFullscreenToggle = true,
 }: ChatbotProps) {
   // The prop is the base mode; the header toggle switches between it and fullscreen.
   // A host (VAEmbed) may own the fullscreen state; otherwise it is local.
@@ -147,7 +148,7 @@ function UniversalChatbot({
           setFullscreen(false);
           setOpen(false);
         }}
-        onToggleFullscreen={() => setFullscreen(!isFullscreen)}
+        onToggleFullscreen={showFullscreenToggle ? () => setFullscreen(!isFullscreen) : undefined}
         showClose={showCloseButton}
         displayMode={effectiveDisplayMode}
         onNewChat={newChatHandler}

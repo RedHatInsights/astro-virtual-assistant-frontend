@@ -1,6 +1,6 @@
 import React from 'react';
 import { AIStateProvider } from '@redhat-cloud-services/ai-react-state';
-import { Bullseye, Content, Spinner } from '@patternfly/react-core';
+import { Bullseye, Button, Content, Spinner } from '@patternfly/react-core';
 
 import useStateManager from '../../aiClients/useStateManager';
 import VAEmbedContent from './VAEmbedContent';
@@ -14,6 +14,8 @@ export interface VAEmbedProps {
   className?: string;
   /** Chrome-registered federation scope for the shared MAS widget registry. */
   widgetRegistryScope?: string;
+  /** Internal standalone presentation; does not require an embedded panel. */
+  standalone?: boolean;
 }
 
 /**
@@ -23,24 +25,26 @@ export interface VAEmbedProps {
  * Unlike AstroVirtualAssistant, which renders to document.body, this component renders inline in the
  * host's tree. Fullscreen temporarily moves it to document.body (see FullscreenHost).
  */
-const VAEmbed: React.FC<VAEmbedProps> = ({ onClose, className, widgetRegistryScope }) => {
+const VAEmbed: React.FC<VAEmbedProps> = ({ onClose, className, widgetRegistryScope, standalone = false }) => {
   const { currentModel, managers, setCurrentModel } = useStateManager(true);
   const stateManager = managers && currentModel ? managers.find((m) => m.model === currentModel)?.stateManager : undefined;
 
   // Managers still loading (undefined = hooks not yet resolved)
-  if (managers === undefined) {
+  if (managers === undefined || managers.length === 0 || !currentModel || !stateManager) {
     return (
-      <Bullseye>
-        <Spinner size="lg" aria-label="Loading Virtual Assistant" />
-      </Bullseye>
-    );
-  }
-
-  // Managers resolved but none available
-  if (managers.length === 0 || !currentModel || !stateManager) {
-    return (
-      <Bullseye>
-        <Content component="p">No assistant is currently available.</Content>
+      <Bullseye className={standalone ? 'va-embed__status' : undefined}>
+        <div>
+          {managers === undefined ? (
+            <Spinner size="lg" aria-label="Loading Virtual Assistant" />
+          ) : (
+            <Content component="p">No assistant is currently available.</Content>
+          )}
+          {standalone && (
+            <Button variant="link" onClick={onClose}>
+              Close AI assistant
+            </Button>
+          )}
+        </div>
       </Bullseye>
     );
   }
@@ -54,6 +58,7 @@ const VAEmbed: React.FC<VAEmbedProps> = ({ onClose, className, widgetRegistrySco
         onClose={onClose}
         className={className}
         widgetRegistryScope={widgetRegistryScope}
+        standalone={standalone}
       />
     </AIStateProvider>
   );

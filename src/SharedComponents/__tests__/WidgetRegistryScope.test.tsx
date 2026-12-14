@@ -9,7 +9,10 @@ jest.mock('../../aiClients/useStateManager', () => () => ({
   managers: [{ model: 'MAS', stateManager: {} }],
   setCurrentModel: jest.fn(),
 }));
-jest.mock('../../utils/VirtualAssistantStateSingleton', () => ({ useIsOpen: () => [true, jest.fn()] }));
+jest.mock('../../utils/VirtualAssistantStateSingleton', () => ({
+  ...jest.requireActual('../../utils/VirtualAssistantStateSingleton'),
+  useIsOpen: () => [true, jest.fn()],
+}));
 jest.mock('@redhat-cloud-services/ai-react-state', () => ({ AIStateProvider: ({ children }: { children: React.ReactNode }) => <>{children}</> }));
 jest.mock('@patternfly/chatbot', () => ({ ChatbotDisplayMode: { embedded: 'embedded' } }));
 jest.mock('../../Components/UniversalChatbot/UniversalBadge', () => () => null);
