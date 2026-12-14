@@ -8,7 +8,7 @@ import {
   ChatbotHeaderNewChatButton,
   ChatbotHeaderTitle,
 } from '@patternfly/chatbot';
-import { Button, Icon, Title } from '@patternfly/react-core';
+import { Button, Icon, Title, Tooltip } from '@patternfly/react-core';
 import React, { useContext } from 'react';
 import { RhUiCloseIcon, RhUiCompressIcon, RhUiCreateNewIcon, RhUiExpandIcon, RhUiSidebarIcon } from '@patternfly/react-icons';
 import { UniversalChatbotContext } from './UniversalChatbotProvider';
@@ -91,17 +91,20 @@ function UniversalHeader({
         {currentManager?.isPreview ? <UniversalHeaderPreviewBadge /> : null}
         {/* Fullscreen toggle switches between the base mode and fullscreen (RHCLOUD-53766). */}
         {onToggleFullscreen && (
-          <Button
-            variant="plain"
-            className={isCompact ? 'pf-chatbot__button--toggle-menu pf-m-compact' : 'pf-chatbot__button--toggle-menu'}
-            onClick={onToggleFullscreen}
-            aria-label={fullscreenLabel}
-            icon={
-              <Icon color="var(--pf-t--global--icon--color--subtle)" size={isCompact ? 'lg' : 'xl'}>
-                {isFullscreen ? <RhUiCompressIcon /> : <RhUiExpandIcon />}
-              </Icon>
-            }
-          />
+          // Plain PF Button has no tooltip support; per PF docs, wrap it in a Tooltip with aria="labelledby"
+          // so the tooltip content acts as the accessible label for this icon-only button.
+          <Tooltip content={fullscreenLabel} position="bottom" aria="labelledby">
+            <Button
+              variant="plain"
+              className={isCompact ? 'pf-chatbot__button--toggle-menu pf-m-compact' : 'pf-chatbot__button--toggle-menu'}
+              onClick={onToggleFullscreen}
+              icon={
+                <Icon color="var(--pf-t--global--icon--color--subtle)" size={isCompact ? 'lg' : 'xl'}>
+                  {isFullscreen ? <RhUiCompressIcon /> : <RhUiExpandIcon />}
+                </Icon>
+              }
+            />
+          </Tooltip>
         )}
         {/* Embedded has no chat-level Close; the Help panel owns dismissal. */}
         {!isEmbedded && showClose && (
