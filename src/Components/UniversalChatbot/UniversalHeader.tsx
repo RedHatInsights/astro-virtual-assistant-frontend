@@ -94,10 +94,16 @@ function UniversalHeader({
           // Plain PF Button has no tooltip support; wrap it in a Tooltip like the chatbot header
           // components do. aria="none" keeps the tooltip visual-only — the button's aria-label
           // is the accessible name, preventing duplicate screen reader announcements.
-          <Tooltip content={fullscreenLabel} position="bottom" aria="none">
+          // Hover-only: FullscreenHost restores focus here on mode switches, which would flash a focus-triggered tooltip.
+          <Tooltip content={fullscreenLabel} position="bottom" aria="none" trigger="mouseenter">
             <Button
               variant="plain"
-              className={isCompact ? 'pf-chatbot__button--toggle-menu pf-m-compact' : 'pf-chatbot__button--toggle-menu'}
+              // FullscreenHost's focus-restore target; the PF class alone matches every header button.
+              className={
+                isCompact
+                  ? 'pf-chatbot__button--toggle-menu universal-chatbot__button--toggle-fullscreen pf-m-compact'
+                  : 'pf-chatbot__button--toggle-menu universal-chatbot__button--toggle-fullscreen'
+              }
               onClick={onToggleFullscreen}
               aria-label={fullscreenLabel}
               icon={
