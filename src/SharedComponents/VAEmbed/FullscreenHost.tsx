@@ -6,7 +6,8 @@ export interface FullscreenHostProps {
   children: React.ReactNode;
 }
 
-const TOGGLE_SELECTOR = '.pf-chatbot__button--toggle-menu';
+// Unique to the fullscreen toggle — PF's pf-chatbot__button--toggle-menu is shared by every header button.
+const TOGGLE_SELECTOR = '.universal-chatbot__button--toggle-fullscreen';
 
 interface ScrollEntry {
   el: HTMLElement;
