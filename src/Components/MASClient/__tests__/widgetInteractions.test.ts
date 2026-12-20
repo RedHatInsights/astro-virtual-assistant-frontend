@@ -1,4 +1,4 @@
-import { InteractiveWidget, WidgetInteractionController } from '../widgetInteractions';
+import { InteractiveWidget, WidgetInteractionController, isCancelledTurn, isFailedTurn, isTerminalTurn } from '../widgetInteractions';
 import type { InteractionStatus, SessionInteractionEvent } from '@redhat-cloud-services/mas-client';
 
 const unusedClient = () => ({ replyToInteraction: jest.fn(), getSessionInteractions: jest.fn() });
@@ -170,4 +170,18 @@ it('rejects invalid or terminal submissions', async () => {
   await expect(
     controller.submit('session', { ...widget, interaction: { interactionId: 'interaction', revision: 4, status: 'expired' } }, {})
   ).rejects.toThrow('cannot be submitted');
+});
+
+describe('turn status helpers', () => {
+  it('isCancelledTurn is true only for CANCELLED', () => {
+    expect(isCancelledTurn('CANCELLED')).toBe(true);
+    expect(isCancelledTurn('FAILED')).toBe(false);
+    expect(isCancelledTurn('COMPLETED')).toBe(false);
+    expect(isCancelledTurn(undefined)).toBe(false);
+  });
+
+  it('isFailedTurn and isTerminalTurn remain unaffected by CANCELLED/stop support', () => {
+    expect(isFailedTurn('CANCELLED')).toBe(false);
+    expect(isTerminalTurn('CANCELLED')).toBe(true);
+  });
 });

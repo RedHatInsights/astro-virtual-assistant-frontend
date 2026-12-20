@@ -49,6 +49,7 @@ export const useActiveConversation = jest.fn(() => mockActiveConversation);
 export const useMessages = jest.fn(() => mockMessages);
 export const useInProgress = jest.fn(() => false);
 export const useSendMessage = jest.fn(() => jest.fn());
+export const useAbortStream = jest.fn(() => jest.fn());
 export const useClient = jest.fn(() => ({
   sendMessageFeedback: jest.fn().mockResolvedValue({}),
 }));

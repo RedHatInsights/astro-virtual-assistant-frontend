@@ -155,6 +155,22 @@ describe('MASMessageEntry thinking toggle', () => {
     expect(screen.getByTestId('deep-thinking-toggle')).toHaveTextContent('Thinking failed');
     expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
   });
+
+  it('switches toggle to "Thinking stopped" (no spinner) when the session status is CANCELLED', () => {
+    render(
+      <MASMessageEntry
+        message={botMessage({
+          activeAgents: [],
+          status: 'CANCELLED',
+          statusMessages: ['Understanding your request...'],
+        })}
+        avatar="avatar.png"
+        isLastMessage={true}
+      />
+    );
+    expect(screen.getByTestId('deep-thinking-toggle')).toHaveTextContent('Thinking stopped');
+    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+  });
 });
 
 describe('MASMessageEntry session failure guardrail', () => {
@@ -177,6 +193,29 @@ describe('MASMessageEntry session failure guardrail', () => {
   it('does not show the failure message for non-FAILED statuses', () => {
     render(<MASMessageEntry message={botMessage({ activeAgents: [], status: 'COMPLETED' })} avatar="avatar.png" />);
     expect(screen.queryByText('Something went wrong')).not.toBeInTheDocument();
+  });
+});
+
+describe('MASMessageEntry session cancellation guardrail', () => {
+  it('shows a stopped message and stops the spinner when status is CANCELLED, even if no answer ever streamed in', () => {
+    const neverAnsweredMessage: MessageType<MASAdditionalAttributes> = {
+      id: 'msg-cancelled',
+      role: 'bot',
+      answer: '',
+      date: new Date(),
+      additionalAttributes: { activeAgents: [], status: 'CANCELLED' },
+    };
+    render(<MASMessageEntry message={neverAnsweredMessage} avatar="avatar.png" />);
+    expect(screen.getByText('Workflow stopped')).toBeInTheDocument();
+    expect(screen.getByText('You stopped this workflow before it finished. Send a new message to start another one.')).toBeInTheDocument();
+    // Not stuck streaming: beforeMainContent (not afterMainContent) is used once cancelled.
+    expect(screen.getByTestId('before-main')).toBeInTheDocument();
+    expect(screen.queryByTestId('after-main')).not.toBeInTheDocument();
+  });
+
+  it('does not show the stopped message for non-CANCELLED statuses', () => {
+    render(<MASMessageEntry message={botMessage({ activeAgents: [], status: 'COMPLETED' })} avatar="avatar.png" />);
+    expect(screen.queryByText('Workflow stopped')).not.toBeInTheDocument();
   });
 });
 
