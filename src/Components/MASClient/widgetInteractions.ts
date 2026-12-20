@@ -21,6 +21,10 @@ export function isFailedTurn(status?: TurnStatus): boolean {
   return status === 'FAILED';
 }
 
+export function isCancelledTurn(status?: TurnStatus): boolean {
+  return status === 'CANCELLED';
+}
+
 type InteractionClient = Pick<MASClient, 'replyToInteraction' | 'getSessionInteractions'>;
 
 function isRecord(value: unknown): value is Record<string, unknown> {

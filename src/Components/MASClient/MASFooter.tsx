@@ -1,12 +1,13 @@
 import React from 'react';
 import { ChatbotFooter, ChatbotFootnote, MessageBar } from '@patternfly/chatbot';
-import { useActiveConversation, useInProgress, useSendMessage } from '@redhat-cloud-services/ai-react-state';
+import { useAbortStream, useActiveConversation, useInProgress, useSendMessage } from '@redhat-cloud-services/ai-react-state';
 import { FooterComponentProps } from '../../aiClients/types';
 import { useMessage } from '../../utils/VirtualAssistantStateSingleton';
 import MASNewChatModal from './MASNewChatModal';
 
 const MASFooter = ({ streamMessages, isCompact }: FooterComponentProps) => {
   const sendMessage = useSendMessage();
+  const abortStream = useAbortStream();
   const inProgress = useInProgress();
   const activeConversation = useActiveConversation();
   const [defaultMessage, setDefaultMessage] = useMessage();
@@ -16,7 +17,6 @@ const MASFooter = ({ streamMessages, isCompact }: FooterComponentProps) => {
     });
     setDefaultMessage(undefined);
   };
-  const isDisabled = inProgress || activeConversation?.locked;
 
   return (
     <ChatbotFooter isCompact={isCompact}>
@@ -25,7 +25,9 @@ const MASFooter = ({ streamMessages, isCompact }: FooterComponentProps) => {
         onSendMessage={handleSend}
         aria-label="Type your message to the AI assistant"
         alwayShowSendButton
-        isSendButtonDisabled={isDisabled}
+        isSendButtonDisabled={activeConversation?.locked}
+        hasStopButton={inProgress}
+        handleStopButton={abortStream}
         hasAttachButton={false}
         isCompact={isCompact}
         {...(defaultMessage && { value: defaultMessage })}
