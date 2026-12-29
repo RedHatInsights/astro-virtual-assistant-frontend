@@ -5,7 +5,9 @@ import { Message as MessageType } from '@redhat-cloud-services/ai-client-state';
 import { MASAdditionalAttributes } from '@redhat-cloud-services/mas-client';
 
 import MAS_BOT_ICON from '../../assets/Ask_Red_Hat_OFFICIAL-whitebackground.svg';
+import MASAnswerContent from './MASAnswerContent';
 import { MASWidgets } from './MASWidgets';
+import { WidgetRefCache } from './widgetRefs';
 import { WidgetInteractionController, isFailedTurn, isTerminalTurn } from './widgetInteractions';
 import './MASThinking.scss';
 
@@ -47,6 +49,7 @@ function MASMessageEntry({
   isCompact,
   conversationId,
   interactions,
+  widgetRefs,
   isLastMessage,
 }: {
   message: MessageType<MASAdditionalAttributes & { widgets?: unknown }>;
@@ -54,6 +57,7 @@ function MASMessageEntry({
   isCompact?: boolean;
   conversationId?: string;
   interactions?: WidgetInteractionController;
+  widgetRefs?: WidgetRefCache;
   isLastMessage?: boolean;
 }) {
   const messageDate = message.date ? `${message.date.toLocaleDateString()} ${message.date.toLocaleTimeString()}` : '';
@@ -62,6 +66,12 @@ function MASMessageEntry({
   // only discovered via the post-stream status check), which would otherwise leave
   // `answer` empty forever and strand the user on a spinner with no feedback.
   const isStreaming = message.role === 'bot' && message.answer === '' && !isFailed;
+  // True once the turn reaches a terminal status (COMPLETED/FAILED/CANCELLED) — distinct
+  // from `!isStreaming`, which is also true for a reopened conversation whose session is
+  // still RUNNING with a pending interaction (answer already has text, but the turn hasn't
+  // ended). Mid-run widgets must keep rendering in that case; they only unmount once the
+  // turn actually ends, per WidgetsRefREADME.md.
+  const turnEnded = message.role === 'bot' && isTerminalTurn(message.additionalAttributes?.status);
 
   // Thinking toggle for the last message only.
   // - Streaming: rendered via the deepThinking prop so PF places it at the bottom
@@ -78,16 +88,22 @@ function MASMessageEntry({
         isLoading={isStreaming}
         role={message.role}
         avatar={message.role === 'user' ? avatar : MAS_BOT_ICON}
-        content={message.answer}
+        // Once a turn ends, its answer renders via afterMainContent/MASAnswerContent instead
+        // (which resolves any <widget ref> tags embedded in the text) — content is left empty
+        // so PF's own markdown pipeline doesn't render it a second time.
+        content={turnEnded ? '' : message.answer}
         deepThinking={isStreaming ? thinking : undefined}
         extraContent={
           message.role === 'bot'
             ? {
-                // Completed: Thinking toggle (if last) + widgets sit above the
-                // answer text via beforeMainContent.
-                // Streaming: PF ignores beforeMainContent while isLoading is true,
-                // so widgets stay in afterMainContent (below the spinner) and the
-                // Thinking toggle goes through the deepThinking prop above.
+                // Completed: Thinking toggle (if last) sits above the answer text via
+                // beforeMainContent. Mid-run widgets keep rendering here too as long as the
+                // turn hasn't ended (e.g. a reopened conversation still RUNNING with a
+                // pending interaction) — they're only unmounted once the turn reaches a
+                // terminal status, after which widget display comes solely from parsing the
+                // final answer text (see WidgetsRefREADME.md / MASAnswerContent).
+                // Streaming: PF ignores beforeMainContent while isLoading is true, so the
+                // Thinking toggle goes through the deepThinking prop above instead.
                 beforeMainContent: !isStreaming ? (
                   <>
                     {thinking && <DeepThinking {...thinking} />}
@@ -96,12 +112,14 @@ function MASMessageEntry({
                         {SESSION_FAILED_MESSAGE}
                       </Alert>
                     )}
-                    <MASWidgets
-                      widgets={message.additionalAttributes?.widgets}
-                      sessionId={conversationId}
-                      interactions={interactions}
-                      turnStatus={message.additionalAttributes?.status}
-                    />
+                    {!turnEnded && (
+                      <MASWidgets
+                        widgets={message.additionalAttributes?.widgets}
+                        sessionId={conversationId}
+                        interactions={interactions}
+                        turnStatus={message.additionalAttributes?.status}
+                      />
+                    )}
                   </>
                 ) : undefined,
                 afterMainContent: isStreaming ? (
@@ -111,6 +129,8 @@ function MASMessageEntry({
                     interactions={interactions}
                     turnStatus={message.additionalAttributes?.status}
                   />
+                ) : turnEnded ? (
+                  <MASAnswerContent answer={message.answer} widgetRefs={widgetRefs} sessionId={conversationId} />
                 ) : undefined,
               }
             : undefined

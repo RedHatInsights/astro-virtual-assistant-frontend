@@ -10,6 +10,7 @@ jest.mock('../MASWidgets', () => ({
 }));
 
 jest.mock('@patternfly/chatbot', () => ({
+  MarkdownContent: ({ content }: { content?: string }) => <>{content}</>,
   // Mirrors PF's DeepThinking: isLoading renders a spinner before toggleContent.
   DeepThinking: ({ toggleContent, body, isLoading }: { toggleContent: React.ReactNode; body?: React.ReactNode; isLoading?: boolean }) => (
     <div data-testid="deep-thinking">
@@ -169,9 +170,10 @@ describe('MASMessageEntry session failure guardrail', () => {
     render(<MASMessageEntry message={neverAnsweredMessage} avatar="avatar.png" />);
     expect(screen.getByText('Something went wrong')).toBeInTheDocument();
     expect(screen.getByText('This session has failed. Please contact the MAS team for assistance.')).toBeInTheDocument();
-    // Not stuck streaming: beforeMainContent (not afterMainContent) is used once failed.
+    // Not stuck streaming: the failure alert renders via beforeMainContent once failed.
     expect(screen.getByTestId('before-main')).toBeInTheDocument();
-    expect(screen.queryByTestId('after-main')).not.toBeInTheDocument();
+    // No mid-run widgets are re-rendered once the turn has left RUNNING.
+    expect(screen.queryByTestId('widgets')).not.toBeInTheDocument();
   });
 
   it('does not show the failure message for non-FAILED statuses', () => {
@@ -192,10 +194,11 @@ describe('MASMessageEntry widget placement', () => {
     },
   ];
 
-  it('places widgets in beforeMainContent (above answer) when the turn is complete', () => {
+  it('unmounts mid-run widgets once the turn completes, instead of moving them to beforeMainContent', () => {
     render(<MASMessageEntry message={botMessage({ activeAgents: [], widgets, status: 'COMPLETED' })} avatar="avatar.png" />);
-    expect(screen.getByTestId('before-main')).toBeInTheDocument();
-    expect(screen.queryByTestId('after-main')).not.toBeInTheDocument();
+    // additionalAttributes.widgets is mid-run-only state; once the turn leaves RUNNING,
+    // widget display comes solely from parsing <widget ref> tags in the final answer text.
+    expect(screen.queryByTestId('widgets')).not.toBeInTheDocument();
   });
 
   it('places widgets in afterMainContent (below spinner) while streaming', () => {
