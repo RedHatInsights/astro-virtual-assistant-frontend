@@ -22,3 +22,21 @@
 .mas-thinking__messages p {
   margin: 0;
 }
+
+// Only MAS feedback. PatternFly otherwise caps every feedback card at 27.5rem.
+.mas-message-feedback.pf-chatbot__feedback-card {
+  width: 100%;
+  max-width: 100%;
+}
+
+.mas-message-feedback .user-feedback-form__privacy-statement {
+  margin: 0;
+  font-size: var(--pf-t--global--font--size--body--sm);
+  font-weight: var(--pf-t--global--font--weight--body--default);
+  line-height: var(--pf-t--global--font--line-height--body);
+  color: var(--pf-t--global--text--color--subtle);
+
+  a {
+    color: var(--pf-t--global--text--color--link--default);
+  }
+}
