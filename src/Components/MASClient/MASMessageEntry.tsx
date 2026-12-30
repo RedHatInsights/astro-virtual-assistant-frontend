@@ -5,6 +5,7 @@ import { Message as MessageType } from '@redhat-cloud-services/ai-client-state';
 import { MASAdditionalAttributes } from '@redhat-cloud-services/mas-client';
 
 import MAS_BOT_ICON from '../../assets/Ask_Red_Hat_OFFICIAL-whitebackground.svg';
+import { useMasMessageFeedback } from './useMasMessageFeedback';
 import { MASWidgets } from './MASWidgets';
 import { WidgetInteractionController, isFailedTurn, isTerminalTurn } from './widgetInteractions';
 import './MASThinking.scss';
@@ -56,6 +57,7 @@ function MASMessageEntry({
   interactions?: WidgetInteractionController;
   isLastMessage?: boolean;
 }) {
+  const { messageActions, userFeedbackForm, feedbackCompleted } = useMasMessageFeedback(message, conversationId);
   const messageDate = message.date ? `${message.date.toLocaleDateString()} ${message.date.toLocaleTimeString()}` : '';
   const isFailed = message.role === 'bot' && isFailedTurn(message.additionalAttributes?.status);
   // A session can flip to FAILED without ever streaming an answer (e.g. the failure is
@@ -69,6 +71,9 @@ function MASMessageEntry({
   // - Completed: rendered as <DeepThinking> inside beforeMainContent so it sits
   //   above both the widgets and the final answer text.
   const thinking = isLastMessage ? thinkingProps(message) : undefined;
+  // Status is attached only when the turn reaches a terminal state. Until then the
+  // visible answer is still the in-progress placeholder.
+  const hideFeedback = message.role === 'bot' && !isTerminalTurn(message.additionalAttributes?.status);
 
   return (
     <>
@@ -118,6 +123,9 @@ function MASMessageEntry({
         aria-label={`${message.role === 'user' ? 'Your message' : 'AI response'}: ${
           isFailed && !message.answer ? SESSION_FAILED_MESSAGE : message.answer
         }`}
+        actions={hideFeedback ? undefined : messageActions}
+        userFeedbackForm={hideFeedback ? undefined : userFeedbackForm}
+        userFeedbackComplete={hideFeedback ? undefined : feedbackCompleted}
         timestamp={messageDate}
         isCompact={isCompact}
       />
