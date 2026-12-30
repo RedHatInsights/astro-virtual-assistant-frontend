@@ -10,8 +10,12 @@ import { createMasFetch } from './masAuthFetch';
 import MASFooter from '../Components/MASClient/MASFooter';
 import MASMessageEntry from '../Components/MASClient/MASMessageEntry';
 import { WidgetInteractionController } from '../Components/MASClient/widgetInteractions';
+import { WidgetRefCache } from '../Components/MASClient/widgetRefs';
 
-const MAS_BLUEPRINT_ID = '8586bdba-b7b6-45b5-bed8-55eccea43879';
+const STAGE_MAS_BLUEPRINT_ID = '8586bdba-b7b6-45b5-bed8-55eccea43879';
+// A non-staging backend's blueprint doesn't exist in the staging DB — override its id with
+// USE_LOCAL_MAS_BLUEPRINT_ID=<id> npm run start.
+const MAS_BLUEPRINT_ID = process.env.USE_LOCAL_MAS_BLUEPRINT_ID || STAGE_MAS_BLUEPRINT_ID;
 
 export function useMasAuthenticated() {
   const flagEnabled = useFlag(MAS_ENABLED_FLAG);
@@ -52,7 +56,13 @@ export function useMasAuthenticated() {
 
 function useMasClient(): UseManagerHook {
   const { loading, isAuthenticated } = useMasAuthenticated();
-  const baseUrl = 'https://mash-001-stage.apps.ext-waf.spoke.preprod.us-east-1.aws.paas.redhat.com';
+  // USE_LOCAL_MAS_BASE_URL=<url> npm run start points directly at any reachable backend
+  // (e.g. a preview environment) — takes priority over USE_LOCAL_MAS, which instead
+  // routes through fec.config.js's local proxy (see getRoutes()) to 127.0.0.1:8081, e.g.
+  // the mock server at ai-web-clients/apps/client-integration-tests/mas-mock-server.js.
+  const baseUrl =
+    process.env.USE_LOCAL_MAS_BASE_URL ||
+    (process.env.USE_LOCAL_MAS ? '/api/mas' : 'https://mash-001-stage.apps.ext-waf.spoke.preprod.us-east-1.aws.paas.redhat.com');
   const chrome = useChrome();
 
   const manager = useMemo(() => {
@@ -66,7 +76,8 @@ function useMasClient(): UseManagerHook {
     });
     const stateManager = createClientStateManager(client);
     const interactions = new WidgetInteractionController(client);
-    const MessageEntry: typeof MASMessageEntry = (props) => React.createElement(MASMessageEntry, { ...props, interactions });
+    const widgetRefs = new WidgetRefCache(client);
+    const MessageEntry: typeof MASMessageEntry = (props) => React.createElement(MASMessageEntry, { ...props, interactions, widgetRefs });
 
     const configuration: StateManagerConfiguration<MASClient> = {
       model: Models.MAS,

@@ -12,6 +12,7 @@ const widget: InteractiveWidget = {
 };
 const event = (revision: number, status: InteractionStatus, answer: unknown = null): SessionInteractionEvent => ({
   type: 'interaction.updated',
+  instance_id: 'instance',
   event_id: 'event',
   node_uid: 'node',
   execution_id: 'exec',

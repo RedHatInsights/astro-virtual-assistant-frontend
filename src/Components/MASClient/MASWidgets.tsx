@@ -1,5 +1,6 @@
 import React, { useContext, useEffect, useState } from 'react';
 import { getModule, getScalprum } from '@scalprum/core';
+import type { SessionInteractionEvent } from '@redhat-cloud-services/mas-client';
 import { isMASDebugEnabled } from './MASDebug';
 import { WidgetMeta } from './types';
 import { WidgetRegistryContext } from './WidgetRegistryContext';
@@ -16,6 +17,25 @@ interface StoredWidgetInstance extends InteractiveWidget {
     schemaVersion: string;
     input: Record<string, unknown>;
     [key: string]: unknown;
+  };
+}
+
+/**
+ * Adapts a `session.interactions` wire event (resolved by instance id, e.g.
+ * from a `<widget ref>` tag in a finished answer) into the same shape
+ * `MASWidgetLoader` already knows how to render. Returns `undefined` for a
+ * pure HITL event with no display envelope — a finished answer's embedded
+ * refs are display-only, see WidgetsRefREADME.md.
+ */
+export function toStoredWidgetInstance(event: SessionInteractionEvent): StoredWidgetInstance | undefined {
+  if (!event.payload) return undefined;
+  return {
+    key: event.instance_id,
+    executionId: event.execution_id,
+    invocationId: event.invocation_id,
+    widgetId: event.payload.widgetId,
+    revision: event.payload.revision,
+    envelope: { ...event.payload },
   };
 }
 
@@ -86,7 +106,7 @@ function resolveWidgetId(id: string): { scope: string; module: string } | undefi
   return match ? { scope: match[1], module: `./${match[2]}` } : undefined;
 }
 
-class WidgetErrorBoundary extends React.Component<React.PropsWithChildren<{ revision?: number }>, { failed: boolean; revision?: number }> {
+export class WidgetErrorBoundary extends React.Component<React.PropsWithChildren<{ revision?: number }>, { failed: boolean; revision?: number }> {
   state: { failed: boolean; revision?: number } = { failed: false, revision: this.props.revision };
 
   static getDerivedStateFromProps(props: { revision?: number }, state: { failed: boolean; revision?: number }) {
@@ -108,7 +128,7 @@ class WidgetErrorBoundary extends React.Component<React.PropsWithChildren<{ revi
   }
 }
 
-function MASWidgetLoader({
+export function MASWidgetLoader({
   widget,
   sessionId,
   interactions,

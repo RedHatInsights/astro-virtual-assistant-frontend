@@ -23,6 +23,7 @@ jest.mock('@patternfly/chatbot', () => ({
   ChatbotContent: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
   MessageBox: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
   ChatbotWelcomePrompt: () => null,
+  MarkdownContent: ({ content }: { content?: string }) => <>{content}</>,
   Message: ({
     content,
     extraContent,
