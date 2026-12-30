@@ -71,6 +71,9 @@ function MASMessageEntry({
   // - Completed: rendered as <DeepThinking> inside beforeMainContent so it sits
   //   above both the widgets and the final answer text.
   const thinking = isLastMessage ? thinkingProps(message) : undefined;
+  // Status is attached only when the turn reaches a terminal state. Until then the
+  // visible answer is still the in-progress placeholder.
+  const hideFeedback = message.role === 'bot' && !isTerminalTurn(message.additionalAttributes?.status);
 
   return (
     <>
@@ -120,9 +123,9 @@ function MASMessageEntry({
         aria-label={`${message.role === 'user' ? 'Your message' : 'AI response'}: ${
           isFailed && !message.answer ? SESSION_FAILED_MESSAGE : message.answer
         }`}
-        actions={messageActions}
-        userFeedbackForm={userFeedbackForm}
-        userFeedbackComplete={feedbackCompleted}
+        actions={hideFeedback ? undefined : messageActions}
+        userFeedbackForm={hideFeedback ? undefined : userFeedbackForm}
+        userFeedbackComplete={hideFeedback ? undefined : feedbackCompleted}
         timestamp={messageDate}
         isCompact={isCompact}
       />
