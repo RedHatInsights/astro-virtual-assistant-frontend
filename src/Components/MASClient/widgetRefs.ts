@@ -10,16 +10,42 @@ export type AnswerSegment = { kind: 'markdown'; text: string } | { kind: 'widget
 const CODE_FENCE = /```[\s\S]*?```/g;
 const WIDGET_TAG = /^<widget\s+ref="([^"]+)"\s+revision="(\d+)"\s*\/>$/;
 
-function parseTextSegment(text: string, segments: AnswerSegment[]): void {
-  const lines = text.split('\n');
+/** Start/end offsets of every fenced code block in `answer`. */
+function fenceRanges(answer: string): Array<[number, number]> {
+  return Array.from(answer.matchAll(CODE_FENCE), (match) => {
+    const start = match.index ?? 0;
+    return [start, start + match[0].length] as [number, number];
+  });
+}
+
+function isInsideFence(offset: number, ranges: Array<[number, number]>): boolean {
+  return ranges.some(([start, end]) => offset >= start && offset < end);
+}
+
+/**
+ * A fence only suppresses a widget tag that happens to live inside it (so
+ * `<widget ... />` written as a code example isn't treated as a placeholder)
+ * — it never forces a split on its own. Splitting the surrounding text at
+ * every fence, even absent any widget tag, would render each piece through
+ * its own independent Markdown parse, breaking any construct that spans the
+ * fence (e.g. a reference-style link whose `[label]: url` definition sits on
+ * the far side of a fenced example).
+ */
+export function parseWidgetRefs(answer: string): AnswerSegment[] {
+  const ranges = fenceRanges(answer);
+  const segments: AnswerSegment[] = [];
+  const lines = answer.split('\n');
   let buffer: string[] = [];
+  let offset = 0;
   const flush = () => {
     const joined = buffer.join('\n');
     if (joined.length > 0) segments.push({ kind: 'markdown', text: joined });
     buffer = [];
   };
   for (const line of lines) {
-    const match = WIDGET_TAG.exec(line.trim());
+    const lineStart = offset;
+    offset += line.length + 1;
+    const match = isInsideFence(lineStart, ranges) ? null : WIDGET_TAG.exec(line.trim());
     if (match) {
       flush();
       segments.push({ kind: 'widget-ref', ref: match[1], revision: Number(match[2]) });
@@ -28,18 +54,6 @@ function parseTextSegment(text: string, segments: AnswerSegment[]): void {
     }
   }
   flush();
-}
-
-export function parseWidgetRefs(answer: string): AnswerSegment[] {
-  const segments: AnswerSegment[] = [];
-  let lastIndex = 0;
-  for (const match of answer.matchAll(CODE_FENCE)) {
-    const index = match.index ?? 0;
-    parseTextSegment(answer.slice(lastIndex, index), segments);
-    segments.push({ kind: 'markdown', text: match[0] });
-    lastIndex = index + match[0].length;
-  }
-  parseTextSegment(answer.slice(lastIndex), segments);
   return segments;
 }
 

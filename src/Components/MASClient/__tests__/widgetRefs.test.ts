@@ -26,11 +26,27 @@ describe('parseWidgetRefs', () => {
     ]);
   });
 
-  it('does not treat a widget tag inside a fenced code block as a placeholder', () => {
+  it('does not treat a widget tag inside a fenced code block as a placeholder, and does not split the surrounding text at the fence', () => {
     const answer = 'Text before\n\n```\n<widget ref="abc-123" revision="2" />\n```\n\nText after';
-    const segments = parseWidgetRefs(answer);
-    expect(segments.every((segment) => segment.kind === 'markdown')).toBe(true);
-    expect(segments.map((segment) => (segment.kind === 'markdown' ? segment.text : '')).join('')).toBe(answer);
+    // A fence only suppresses a widget-tag match inside it; absent any real tag outside the
+    // fence, the whole answer must stay one Markdown document (one segment), not be split into
+    // text-before/fence/text-after pieces — splitting would break constructs (e.g. reference-
+    // style links) that span the fence, since each segment renders through its own MarkdownContent.
+    expect(parseWidgetRefs(answer)).toEqual([{ kind: 'markdown', text: answer }]);
+  });
+
+  it('keeps a reference-style link and its definition in the same segment across a fence', () => {
+    const answer = '[Guide][g] for details.\n\n```\nexample code\n```\n\n[g]: /guide';
+    expect(parseWidgetRefs(answer)).toEqual([{ kind: 'markdown', text: answer }]);
+  });
+
+  it('still splits at a real widget tag that sits right after a fence', () => {
+    const answer = '```\ncode\n```\n<widget ref="r1" revision="1" />\nAfter';
+    expect(parseWidgetRefs(answer)).toEqual([
+      { kind: 'markdown', text: '```\ncode\n```' },
+      { kind: 'widget-ref', ref: 'r1', revision: 1 },
+      { kind: 'markdown', text: 'After' },
+    ]);
   });
 
   it('leaves a malformed/partial tag as literal text', () => {
